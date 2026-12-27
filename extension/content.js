@@ -17,7 +17,7 @@
     chrome.storage.local.get(
       {
         enabled: true,
-        serverUrl: "https://52-66-250-175.sslip.io",
+        serverUrl: "https://3-109-212-229.sslip.io",
         autoFocus: true,
       },
       resolve

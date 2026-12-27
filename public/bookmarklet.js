@@ -10,7 +10,7 @@
   window.__srm_captcha_solving = true;
 
   // Determine portal server origin
-  let serverOrigin = "https://52-66-250-175.sslip.io";
+  let serverOrigin = "https://3-109-212-229.sslip.io";
   try {
     const scripts = document.querySelectorAll("script[src*='bookmarklet.js']");
     if (scripts.length > 0) {

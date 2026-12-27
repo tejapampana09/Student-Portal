@@ -23,7 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 export default function BookmarkletPage() {
   const [copied, setCopied] = useState(false);
   const [codeType, setCodeType] = useState<"compact" | "standalone">("compact");
-  const [origin, setOrigin] = useState("https://52-66-250-175.sslip.io");
+  const [origin, setOrigin] = useState("https://3-109-212-229.sslip.io");
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.location.origin) {

@@ -11,11 +11,11 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3000
-      - MONGO_URI=${MONGO_URI}
-      - FORUMS_MONGO_URI=${FORUMS_MONGO_URI}
-      - ACCESS_SECRET=${ACCESS_SECRET}
-      - ACCESS_EXPIRE=${ACCESS_EXPIRE:-30d}
-      - DB_ENCRYPTION_KEY=${DB_ENCRYPTION_KEY}
-      - CRON_SECRET=${CRON_SECRET}
+      - HOSTNAME=0.0.0.0
     env_file:
       - .env
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

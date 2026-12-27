@@ -8,7 +8,7 @@
   ],
   "host_permissions": [
     "https://student.srmap.edu.in/*",
-    "https://52-66-250-175.sslip.io/*",
+    "https://3-109-212-229.sslip.io/*",
     "https://srmapi.in/*"
   ],
   "action": {

@@ -183,7 +183,7 @@ export default function VoiceAssistantModal({ isOpen, onClose, defaultCode }: Vo
 
   const siriShortcutWebhook = typeof window !== "undefined"
     ? `${window.location.origin}/api/voice/mark?code=`
-    : "https://52-66-250-175.sslip.io/api/voice/mark?code=";
+    : "https://3-109-212-229.sslip.io/api/voice/mark?code=";
 
   const copySiriUrl = () => {
     if (typeof navigator !== "undefined") {
