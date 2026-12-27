@@ -17,6 +17,9 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     let { username, password, wantCachedData } = body;
+    const { connectorRequest } = body;
+    if (connectorRequest !== undefined && (typeof connectorRequest !== "string" ||
+        !/^[A-Za-z0-9_-]{43}$/.test(connectorRequest))) return paramatersNotMatched();
     username = username?.toUpperCase() || "";
 
     if (!username || !password) return paramatersNotMatched();
@@ -33,7 +36,7 @@ export async function POST(req: NextRequest) {
 
     try {
         if (await isBlocked(username)) return userBlockedResponse();
-        const result = await handleUserSession({ username, password });
+        const result = await handleUserSession({ username, password, requireFresh: !!connectorRequest });
 
         if (!result.success) {
             if ((result as any).hasCachedData) {
@@ -51,7 +54,7 @@ export async function POST(req: NextRequest) {
             return errorResponse(result.message);
         }
 
-        const authSession = await createAuthSession(username, isAdmin(username));
+        const authSession = await createAuthSession(username, isAdmin(username), connectorRequest);
         return NextResponse.json({
             success: true,
             message: "Success!",

@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
                 const hasTodayEntry = user.attendanceHistory?.some((h: any) => h.date === today);
 
                 const updateOps: Promise<any>[] = [
-                    db.updateOne({ username: auth.payload.username }, { $set: { data: encryptData(result), session_time: time } })
+                    db.updateOne({ username: auth.payload.username }, { $set: { data: encryptData(result), dataUpdatedAt: new Date(), session_time: time } })
                 ];
 
                 if (!hasTodayEntry && result.attendance) {
