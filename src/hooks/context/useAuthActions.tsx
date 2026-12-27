@@ -14,7 +14,7 @@ export const useAuthActions = () => {
     const [isAdmin, setIsAdmin] = useState(false);
     const [isAuthenticated, setIsAuthenticated] = useState(false);
 
-    const login = useCallback(async (username: string, password: string, wantCachedData?: boolean) => {
+    const login = useCallback(async (username: string, password: string, wantCachedData?: boolean, connectorRequest?: string) => {
         const normalizedUsername = username.toUpperCase();
         const exists = profile.accounts?.some((a: any) => a.id === normalizedUsername);
         if (!exists && (profile.accounts?.length || 0) >= 5) {
@@ -28,7 +28,7 @@ export const useAuthActions = () => {
         }
         try {
             setIsLoginLoading(true);
-            const res = await API.post("/auth/login", { username: normalizedUsername, password, wantCachedData });
+            const res = await API.post("/auth/login", { username: normalizedUsername, password, wantCachedData, connectorRequest });
             const { accessToken, sessionId, sessionTime, hasCachedData } = res.data;
             const save = upsertAccount({
                 id: normalizedUsername,
@@ -44,7 +44,7 @@ export const useAuthActions = () => {
                 return { success: false, error: save.message };
             }
             setIsAuthenticated(true);
-            return { success: true };
+            return { success: true, accessToken };
         } catch (error: any) {
             const errMsg = extractErrorMessage(error);
             const data = error.response?.data;

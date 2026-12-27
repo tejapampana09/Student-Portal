@@ -92,7 +92,7 @@ export function verifyToken(token: string) {
     }
 }
 
-export async function createAuthSession(username: string, admin: boolean) {
+export async function createAuthSession(username: string, admin: boolean, connectorRequest?: string) {
     const sessionId = crypto.randomUUID();
     const token = createToken({ username, sessionId, admin });
     try {
@@ -102,6 +102,7 @@ export async function createAuthSession(username: string, admin: boolean) {
                 sessionId,
                 username,
                 tokenHash: tokenHash(token),
+                ...(connectorRequest && { connectorRequest }),
                 createdAt: new Date(),
                 revokedAt: null,
             });

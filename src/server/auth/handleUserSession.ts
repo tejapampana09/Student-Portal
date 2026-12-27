@@ -98,7 +98,7 @@ async function migrateLegacyData(user: any, password: string, db: any) {
     if (Object.keys(updates).length) await db.updateOne({ username: user.username }, { $set: updates });
 }
 
-export async function handleUserSession({ username, password }: { username: string; password: string; }) {
+export async function handleUserSession({ username, password, requireFresh = false }: { username: string; password: string; requireFresh?: boolean; }) {
     let db: any = null;
     let user: any = null;
     const time = getTime();
@@ -113,8 +113,8 @@ export async function handleUserSession({ username, password }: { username: stri
         }
     }
 
-    // ⚡ OPTIMIZED CRITICAL PATH: Local session reuse
-    if (user?.session_id) {
+    // New third-party grants require a fresh sign-in, including when campus is offline.
+    if (!requireFresh && user?.session_id) {
         try {
             const { value: existingSessionId } = await decryptStoredValue(user.session_id, password);
             if (typeof existingSessionId === "string" && existingSessionId.trim().length > 0) {
@@ -158,7 +158,7 @@ export async function handleUserSession({ username, password }: { username: stri
     const result = await login(username, password);
 
     if (!result?.success) {
-        if (result?.message?.includes("SRM server is unreachable") && user) {
+        if (!requireFresh && result?.message?.includes("SRM server is unreachable") && user) {
             try {
                 const { value } = await decryptStoredValue(user.session_id, password);
                 if (value) {

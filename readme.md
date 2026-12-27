@@ -4,6 +4,10 @@ A modern, high-performance, and beautiful alternative student portal for **SRM U
 
 ---
 
+## ChatGPT and Claude
+
+Connect the portal to either assistant using the same OAuth-protected server at `/mcp`. Copy the deployed URL under **Settings → AI connections**. See the [setup and deployment guide](docs/student-portal-mcp.md) for supported tools, permissions and testing.
+
 ## 🌟 Key Features
 
 - **💎 Ultra-Transparent Crystal Glass UI**: Custom wallpaper support with iOS/macOS-style backdrop-blur, translucent glass cards, and ambient specular highlights.

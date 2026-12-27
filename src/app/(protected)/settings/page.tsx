@@ -13,6 +13,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { Textarea } from "@/components/ui/textarea";
 import WarningPopup from "@/components/ui/warningBox";
 import { useStudentData } from "@/context/StudentContext";
+import PortalConnections from "@/components/page/settings/PortalConnections";
 import ReportIssue from "@/components/page/settings/ReportIssue";
 import { useLocalStorageContext } from "@/context/LocalStorageContext";
 import { useIsMobile } from "@/hooks/utils/useMobile";
@@ -579,6 +580,10 @@ const Settings = () => {
 
       {/* 🔔 Smart Alerts & Daily Morning Briefing Hub */}
       <NotificationPreferencesCard />
+
+      <SettingsCard label="AI connections">
+        <PortalConnections key={activeAccountId} />
+      </SettingsCard>
 
       <SettingsCard label="Data Control">
         <ActionRow
