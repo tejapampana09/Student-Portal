@@ -31,5 +31,5 @@ const styles = createStyles({
   retry: { fontSize: 12, fontWeight: '800', color: UI.bad },
   loading: { paddingVertical: 48 },
   empty: { paddingVertical: 32, paddingHorizontal: 18, alignItems: 'center', backgroundColor: UI.surface, borderRadius: 19, borderWidth: 1, borderColor: UI.border },
-  emptyText: { fontSize: 13, fontWeight: '600', color: UI.muted, textAlign: 'center' }
+  emptyText: { alignSelf: 'stretch', fontSize: 13, fontWeight: '600', color: UI.muted, textAlign: 'center', lineHeight: 19 }
 });

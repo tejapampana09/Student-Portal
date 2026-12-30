@@ -256,7 +256,7 @@ export function AttendanceCodeScreen() {
         ) : null}
 
         <View style={styles.form}>
-          <Text style={styles.fieldLabel}>Attendance Code</Text>
+          <Text style={styles.fieldLabel}>ATTENDANCE CODE</Text>
           <TextInput
             style={styles.codeInput}
             value={code}
@@ -278,8 +278,8 @@ export function AttendanceCodeScreen() {
             ) : (
               <>
                 <Fingerprint size={18} color="#FFFFFF" />
-                <Text style={styles.submitText}>
-                  {isMultiSelected ? `Mark Attendance (${selectedTargets.length} Accounts)` : 'Mark Attendance'}
+                <Text style={styles.submitText} numberOfLines={1}>
+                  {isMultiSelected ? `MARK ATTENDANCE (${selectedTargets.length})` : 'MARK ATTENDANCE'}
                 </Text>
               </>
             )}
@@ -293,7 +293,7 @@ export function AttendanceCodeScreen() {
 
           {multiResults.length > 0 ? (
             <View style={styles.resultsCard}>
-              <Text style={styles.resultsHead}>Submission Status</Text>
+              <Text style={styles.resultsHead}>SUBMISSION STATUS</Text>
               {multiResults.map((res, idx) => (
                 <View key={res.username} style={[styles.resultRow, idx > 0 && styles.resultDivider]}>
                   <View style={styles.resultLeft}>
@@ -343,9 +343,9 @@ const styles = createStyles({
   content: { paddingHorizontal: 16, gap: 15 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   headerBlock: { flex: 1, minWidth: 0, gap: 2 },
-  title: { fontSize: 22, fontWeight: '700', color: '#0F172A', letterSpacing: -0.4 },
+  title: { fontSize: 22, fontWeight: '700', color: '#0F172A', letterSpacing: -0.3 },
   subtitle: { fontSize: 12, color: '#64748B', fontWeight: '400' },
-  multiBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#DBEAFE' },
+  multiBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#DBEAFE', flexShrink: 0 },
   multiBadgeText: { fontSize: 11, fontWeight: '600', color: '#2563EB' },
   multiCard: { backgroundColor: '#FFFFFF', borderRadius: 18, borderWidth: 1, borderColor: '#E2E8F0', padding: 14, gap: 10 },
   multiHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
@@ -362,25 +362,25 @@ const styles = createStyles({
   accChipTextActive: { color: '#FFFFFF' },
   youTag: { fontSize: 10, fontWeight: '500', color: '#64748B' },
   youTagActive: { color: 'rgba(255,255,255,0.85)' },
-  addChip: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 11, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' },
-  addChipText: { fontSize: 11.5, fontWeight: '600', color: '#2563EB' },
+  addChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 11, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', flexShrink: 0 },
+  addChipText: { fontSize: 11.5, fontWeight: '600', color: '#2563EB', paddingRight: 1 },
   multiInvite: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 13, paddingVertical: 11 },
   inviteIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' },
   inviteText: { flex: 1, minWidth: 0 },
   inviteTitle: { fontSize: 12.5, fontWeight: '600', color: '#0F172A' },
   inviteSub: { fontSize: 10.5, color: '#64748B', marginTop: 1 },
   form: { gap: 12 },
-  fieldLabel: { fontSize: 11, fontWeight: '700', color: '#64748B', letterSpacing: 1, textTransform: 'uppercase' },
+  fieldLabel: { fontSize: 11, fontWeight: '700', color: '#64748B', letterSpacing: 0.9 },
   codeInput: { height: 60, borderRadius: 18, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#FFFFFF', textAlign: 'center', fontSize: 20, fontWeight: '700', fontFamily: 'monospace', letterSpacing: 6, color: '#0F172A' },
-  submitBtn: { height: 52, borderRadius: 18, backgroundColor: '#0F172A', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, shadowColor: '#0F172A', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  submitBtn: { height: 52, borderRadius: 18, backgroundColor: '#0F172A', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, shadowColor: '#0F172A', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   busy: { opacity: 0.65 },
-  submitText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' },
+  submitText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700', letterSpacing: 0.6, paddingRight: 2, flexShrink: 0 },
   noticeBox: { padding: 12, borderRadius: 14 },
   noticeGood: { backgroundColor: '#DCFCE7' },
   noticeBad: { backgroundColor: '#FEE2E2' },
   noticeText: { fontSize: 12.5, fontWeight: '600', textAlign: 'center', lineHeight: 18 },
   resultsCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 },
-  resultsHead: { fontSize: 10.5, fontWeight: '700', color: '#64748B', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 },
+  resultsHead: { fontSize: 10.5, fontWeight: '700', color: '#64748B', letterSpacing: 0.8, marginBottom: 6 },
   resultRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 10 },
   resultDivider: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   resultLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 },
