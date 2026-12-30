@@ -46,7 +46,7 @@ export function ZipPageTitle({
   );
 }
 
-export function ZipRing({ percent, hasData, ringColor = '#70F2D6' }: { percent: number; hasData: boolean; ringColor?: string }) {
+function ZipRing({ percent, hasData, ringColor = '#70F2D6' }: { percent: number; hasData: boolean; ringColor?: string }) {
   const size = 78;
   const stroke = 6;
   const radius = (size - stroke) / 2;
@@ -173,80 +173,6 @@ export function ZipSubjectHero({
   return content;
 }
 
-export function ZipOverallHero({
-  percent,
-  belowCount,
-  hasData,
-  showArt = true,
-  onPress,
-}: {
-  percent: number;
-  belowCount: number;
-  hasData: boolean;
-  showArt?: boolean;
-  onPress?: () => void;
-}) {
-  const content = (
-    <View style={styles.hero}>
-      {showArt ? (
-        <View style={styles.heroArt} pointerEvents="none">
-          <CampusArt preserveAspectRatio="xMaxYMax slice" />
-          <View style={styles.heroScrim} />
-        </View>
-      ) : null}
-      <View style={styles.overall}>
-        <ZipRing percent={percent} hasData={hasData} />
-        <View style={styles.overallText}>
-          <Text style={styles.overallTitle}>Overall attendance</Text>
-          <Text style={styles.overallSub}>
-            {!hasData ? 'No classes recorded' : belowCount ? `${belowCount} below 75%` : 'All subjects on track'}
-          </Text>
-        </View>
-      </View>
-      {onPress ? (
-        <View style={styles.jump}>
-          <ArrowUpRight size={15} color="#FFFFFF" />
-        </View>
-      ) : null}
-    </View>
-  );
-
-  if (onPress) {
-    return <TouchableOpacity activeOpacity={0.9} onPress={onPress} accessibilityRole="button">{content}</TouchableOpacity>;
-  }
-  return content;
-}
-
-export function ZipSegments<T extends string>({
-  items,
-  active,
-  onSelect,
-}: {
-  items: { value: T; label: string }[];
-  active: T;
-  onSelect: (value: T) => void;
-}) {
-  return (
-    <View style={styles.segments}>
-      {items.map(({ value, label }) => {
-        const selected = value === active;
-        return (
-          <TouchableOpacity
-            key={value}
-            style={[styles.segBtn, selected && styles.segActive]}
-            activeOpacity={0.8}
-            onPress={() => onSelect(value)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected }}
-          >
-            <Text style={[styles.segText, selected && styles.segTextActive]}>{label}</Text>
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
-}
-
 const styles = createStyles({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 },
   titleWrap: { flex: 1, minWidth: 0 },
@@ -270,9 +196,4 @@ const styles = createStyles({
   ringCenter: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   ringText: { fontSize: 16, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.5 },
   jump: { position: 'absolute', right: 12, top: 12, width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
-  segments: { flexDirection: 'row', backgroundColor: UI.bgTint, padding: 4, borderRadius: 16, gap: 3 },
-  segBtn: { flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: 'center' },
-  segActive: { backgroundColor: UI.surface, shadowColor: '#113579', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
-  segText: { fontSize: 13, fontWeight: '600', color: '#54678B' },
-  segTextActive: { color: UI.blue, fontWeight: '700' },
 });
