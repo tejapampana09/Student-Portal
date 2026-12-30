@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Image, TouchableOpacity, View } from 'react-native';
+import { Animated, Easing, Image, Platform, TouchableOpacity, View } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PasswordDialog } from '@/features/account';
 import { session } from '@/portal/client';
 import { toPortalError } from '@/portal/http/errors';
 import { reload, useRecord } from '@/records/records';
-import { APP_NAME } from '@/shared/config/app';
 import { createStyles } from '@/shared/lib/scale';
 import { useStore } from '@/shared/lib/store';
 import { Text } from '@/shared/ui/Text';
 import { RefreshCw } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
-import { UI } from '@/shared/ui/theme';
+import { TOP_BAR_HEIGHT, UI } from '@/shared/ui/theme';
 
 const portalLogo = require('@/assets/images/portal-logo.png');
 
@@ -24,6 +24,7 @@ export function DashboardHeader() {
   const attendance = useRecord('attendance');
   const schedule = useRecord('schedule');
   const results = useRecord('results');
+  const { value: photo } = useRecord('photo');
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [renewing, setRenewing] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -50,18 +51,8 @@ export function DashboardHeader() {
     );
     const pulseLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(markPulse, {
-          toValue: 0.52,
-          duration: 1150,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(markPulse, {
-          toValue: 1,
-          duration: 1150,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
+        Animated.timing(markPulse, { toValue: 0.52, duration: 1150, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(markPulse, { toValue: 1, duration: 1150, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
       ])
     );
     spinLoop.start();
@@ -72,10 +63,7 @@ export function DashboardHeader() {
     };
   }, [syncing, spin, markPulse]);
 
-  const rotate = spin.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
+  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 
   const refreshAll = async () => {
     setRenewing(true);
@@ -99,40 +87,62 @@ export function DashboardHeader() {
   };
 
   const displayName = profile.value?.studentName ?? account ?? 'Student';
-  const initials = displayName.split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase() || 'ST';
+  const parts = displayName.trim().split(/\s+/);
+  const initials = parts.length === 1
+    ? parts[0].slice(0, 2).toUpperCase()
+    : ((parts[0]?.[0] ?? '') + (parts[parts.length - 1]?.[0] ?? '')).toUpperCase() || 'PT';
 
   return (
-    <View style={[styles.wrap, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.bar}>
-        <TouchableOpacity style={styles.brand} activeOpacity={0.75} onPress={() => router.navigate('/home')} accessibilityRole="button" accessibilityLabel="Go to Home">
-          <Animated.View style={{ opacity: markPulse }}>
-            <Image source={portalLogo} style={styles.logo} resizeMode="contain" />
-          </Animated.View>
-          <Text style={styles.brandText}>{APP_NAME}</Text>
-        </TouchableOpacity>
-        <View style={styles.actions}>
-          <TouchableOpacity style={styles.round} onPress={refreshAll} disabled={renewing} hitSlop={6} accessibilityRole="button" accessibilityLabel="Refresh records">
-            <Animated.View style={{ transform: [{ rotate }] }}>
-              <RefreshCw size={18} color={UI.blue} />
-            </Animated.View>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.avatar} onPress={() => router.navigate('/profile')} hitSlop={6} accessibilityRole="button" accessibilityLabel="Profile">
-            <Text style={styles.avatarText}>{initials}</Text>
-          </TouchableOpacity>
+    <View style={styles.outer} pointerEvents="box-none">
+      <BlurView
+        intensity={Platform.OS === 'android' ? 55 : 65}
+        tint="light"
+        experimentalBlurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
+        style={[styles.blur, { paddingTop: insets.top }]}
+      >
+        <View style={styles.scrim}>
+          <View style={styles.bar}>
+            <TouchableOpacity style={styles.brand} activeOpacity={0.75} onPress={() => router.navigate('/home')} accessibilityRole="button" accessibilityLabel="Go to Home">
+              <Animated.View style={{ opacity: markPulse }}>
+                <Image source={portalLogo} style={styles.logo} resizeMode="contain" />
+              </Animated.View>
+              <Text style={styles.brandText}>
+                SRMAP <Text style={styles.brandAccent}>PORTAL</Text>
+              </Text>
+            </TouchableOpacity>
+
+            <View style={styles.actions}>
+              <TouchableOpacity style={styles.round} onPress={refreshAll} disabled={renewing} hitSlop={6} accessibilityRole="button" accessibilityLabel="Refresh records">
+                <Animated.View style={{ transform: [{ rotate }] }}>
+                  <RefreshCw size={16} color={UI.muted} />
+                </Animated.View>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.avatarRing} onPress={() => router.navigate('/profile')} hitSlop={6} accessibilityRole="button" accessibilityLabel="Profile">
+                {photo ? (
+                  <Image source={{ uri: photo }} style={styles.avatarImg} />
+                ) : (
+                  <View style={styles.avatarFill}>
+                    <Text style={styles.avatarText}>{initials}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {syncing ? (
+            <Text style={styles.syncText} accessibilityLiveRegion="polite">Updating from SRM…</Text>
+          ) : connected && !rejected ? (
+            <Text style={styles.connectedText} accessibilityLiveRegion="polite">Connected to SRM</Text>
+          ) : null}
+
+          {rejected ? (
+            <TouchableOpacity style={styles.warning} onPress={() => setPasswordOpen(true)} accessibilityRole="button">
+              <Text style={styles.warningText}>Password rejected. Tap to update.</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
-      </View>
-
-      {syncing ? (
-        <Text style={styles.syncText} accessibilityLiveRegion="polite">Updating from SRM…</Text>
-      ) : connected && !rejected ? (
-        <Text style={styles.connectedText} accessibilityLiveRegion="polite">Connected to SRM</Text>
-      ) : null}
-
-      {rejected ? (
-        <TouchableOpacity style={styles.warning} onPress={() => setPasswordOpen(true)} accessibilityRole="button">
-          <Text style={styles.warningText}>The college site rejected your saved password. Tap to enter the new one.</Text>
-        </TouchableOpacity>
-      ) : null}
+      </BlurView>
 
       <PasswordDialog account={account ?? ''} visible={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </View>
@@ -140,17 +150,22 @@ export function DashboardHeader() {
 }
 
 const styles = createStyles({
-  wrap: { backgroundColor: UI.bg, paddingHorizontal: 18, paddingBottom: 6 },
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 46 },
+  outer: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 40 },
+  blur: { borderBottomWidth: 1, borderBottomColor: 'rgba(15,23,42,0.08)', overflow: 'hidden' },
+  scrim: { backgroundColor: 'rgba(255,255,255,0.72)', paddingHorizontal: 16 },
+  bar: { height: TOP_BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  logo: { width: 34, height: 34 },
-  brandText: { fontSize: 17, fontWeight: '800', color: UI.ink, letterSpacing: -0.4 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  round: { width: 40, height: 40, borderRadius: 20, backgroundColor: UI.surface, borderWidth: 1, borderColor: UI.border, alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: UI.avatar, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', letterSpacing: 0.4 },
-  syncText: { marginTop: 6, fontSize: 12, fontWeight: '600', color: UI.blue },
-  connectedText: { marginTop: 6, fontSize: 12, fontWeight: '700', color: '#0B725B' },
-  warning: { marginTop: 8, backgroundColor: UI.warnBg, borderWidth: 1, borderColor: UI.warnBorder, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 9 },
-  warningText: { fontSize: 12, fontWeight: '700', color: UI.warn, textAlign: 'center' },
+  logo: { width: 30, height: 30 },
+  brandText: { fontSize: 15, fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 },
+  brandAccent: { fontSize: 15, fontWeight: '800', color: '#2563EB' },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  round: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: 1, borderColor: 'rgba(15,23,42,0.08)', alignItems: 'center', justifyContent: 'center' },
+  avatarRing: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: 'rgba(16,185,129,0.35)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  avatarImg: { width: '100%', height: '100%' },
+  avatarFill: { width: '100%', height: '100%', backgroundColor: 'rgba(16,185,129,0.16)', alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: '#059669', fontSize: 12, fontWeight: '700' },
+  syncText: { fontSize: 11, fontWeight: '600', color: '#2563EB', paddingBottom: 6, marginTop: -4 },
+  connectedText: { fontSize: 11, fontWeight: '600', color: '#059669', paddingBottom: 6, marginTop: -4 },
+  warning: { marginBottom: 8, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
+  warningText: { fontSize: 11, fontWeight: '600', color: '#92400E', textAlign: 'center' },
 });

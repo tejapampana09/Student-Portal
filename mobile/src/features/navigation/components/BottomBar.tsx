@@ -1,15 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Keyboard, TouchableOpacity, View } from 'react-native';
+import { Keyboard, Platform, TouchableOpacity, View } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { TabName } from '@/shared/config/tabs';
 import { createStyles } from '@/shared/lib/scale';
 import { Text } from '@/shared/ui/Text';
-import { UI } from '@/shared/ui/theme';
+import { MoreHorizontal } from '@/shared/ui/icons';
 import { TAB_ICONS } from '../lib/tabIcons';
 import type { NavigationProps } from '../types';
+import { MoreFeaturesSheet } from './MoreFeaturesSheet';
+
+const PRIMARY_SET = new Set<TabName>(['home', 'attendance', 'submit-code', 'timetable']);
 
 export function BottomBar({ tabs, active, onSelect }: NavigationProps) {
   const insets = useSafeAreaInsets();
   const [typing, setTyping] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     const shown = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
@@ -21,29 +27,71 @@ export function BottomBar({ tabs, active, onSelect }: NavigationProps) {
   }, []);
 
   if (typing) return null;
+
+  const moreActive = moreOpen || (!!active && !PRIMARY_SET.has(active));
+
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-      <View style={styles.row}>
-        {tabs.map(({ name, label }) => {
-          const Icon = TAB_ICONS[name];
-          const selected = name === active;
-          return (
-            <TouchableOpacity key={name} style={[styles.tab, selected && styles.active]} activeOpacity={0.75} onPress={() => onSelect(name)} accessibilityRole="tab" accessibilityState={{ selected }}>
-              <Icon size={19} color={selected ? UI.blue : UI.muted} />
-              <Text style={[styles.text, selected && styles.activeText]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{label}</Text>
+    <>
+      <View style={[styles.anchor, { bottom: Math.max(insets.bottom, 12) }]} pointerEvents="box-none">
+        <BlurView
+          intensity={Platform.OS === 'android' ? 60 : 75}
+          tint="light"
+          experimentalBlurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
+          style={styles.pill}
+        >
+          <View style={styles.scrim}>
+            {tabs.map(({ name, label }) => {
+              const Icon = TAB_ICONS[name];
+              const selected = name === active && !moreOpen;
+              return (
+                <TouchableOpacity
+                  key={name}
+                  style={styles.item}
+                  activeOpacity={0.78}
+                  onPress={() => onSelect(name)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                >
+                  <View style={[styles.iconWrap, selected && styles.iconWrapActive]}>
+                    <Icon size={17} color={selected ? '#FFFFFF' : '#475569'} strokeWidth={selected ? 2.2 : 1.8} />
+                  </View>
+                  <Text style={[styles.label, selected && styles.labelActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+
+            <TouchableOpacity
+              style={styles.item}
+              activeOpacity={0.78}
+              onPress={() => setMoreOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="More features"
+            >
+              <View style={[styles.iconWrap, moreActive && styles.iconWrapActive]}>
+                <MoreHorizontal size={17} color={moreActive ? '#FFFFFF' : '#475569'} strokeWidth={moreActive ? 2.2 : 1.8} />
+              </View>
+              <Text style={[styles.label, moreActive && styles.labelActive]} numberOfLines={1}>
+                More
+              </Text>
             </TouchableOpacity>
-          );
-        })}
+          </View>
+        </BlurView>
       </View>
-    </View>
+
+      <MoreFeaturesSheet visible={moreOpen} active={active} onClose={() => setMoreOpen(false)} onSelect={onSelect} />
+    </>
   );
 }
 
 const styles = createStyles({
-  bar: { flexGrow: 0, flexShrink: 0, backgroundColor: 'rgba(255,255,255,0.96)', borderTopWidth: 1, borderTopColor: '#DFE7F6', paddingHorizontal: 5, paddingTop: 7, shadowColor: '#17366C', shadowOpacity: 0.05, shadowRadius: 16, shadowOffset: { width: 0, height: -4 }, elevation: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 6, paddingHorizontal: 2, borderRadius: 14 },
-  active: { backgroundColor: UI.bgSoft },
-  text: { fontSize: 10, fontWeight: '600', color: UI.muted },
-  activeText: { color: UI.blue, fontWeight: '700' }
+  anchor: { position: 'absolute', left: 14, right: 14, zIndex: 40 },
+  pill: { borderRadius: 999, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.75)', shadowColor: '#0F172A', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 10 },
+  scrim: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', backgroundColor: 'rgba(255,255,255,0.76)', paddingVertical: 7, paddingHorizontal: 8 },
+  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  iconWrap: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  iconWrapActive: { backgroundColor: '#2563EB', shadowColor: '#2563EB', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
+  label: { fontSize: 9.5, fontWeight: '500', color: '#64748B' },
+  labelActive: { color: '#2563EB', fontWeight: '700' },
 });

@@ -8,7 +8,7 @@ import { Chips } from '@/shared/ui/Chips';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text } from '@/shared/ui/Text';
 import { ZipPageTitle, ZipSegments } from '@/shared/ui/ZipUI';
-import { UI } from '@/shared/ui/theme';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 import { SummaryCard } from '../components/SummaryCard';
 import { OTHER, STATUSES } from '../lib/statuses';
 
@@ -20,6 +20,7 @@ const ATT_SEGMENTS = [
 
 export function HourlyScreen() {
   const router = useRouter();
+  const chrome = useChromePadding();
   const { value: report, savedAt, loading, error, refresh } = useRecord('hourly');
   const [month, setMonth] = useState('all');
   const [status, setStatus] = useState('all');
@@ -34,7 +35,7 @@ export function HourlyScreen() {
   const hasSummary = !!report && Object.values(report.summary).some(value => value !== null);
 
   return (
-    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading && !!report} onRefresh={refresh} colors={[UI.blue]} />}>
+    <ScrollView contentContainerStyle={[styles.content, chrome]} refreshControl={<RefreshControl refreshing={loading && !!report} onRefresh={refresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}>
       <ZipPageTitle title="Attendance" subtitle="Period-by-period report" savedAt={savedAt} loading={loading} onReload={refresh} />
       <ZipSegments
         items={[...ATT_SEGMENTS]}

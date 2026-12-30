@@ -8,7 +8,7 @@ import { createStyles } from '@/shared/lib/scale';
 import { Text } from '@/shared/ui/Text';
 import { toneFor, ZipOverallHero } from '@/shared/ui/ZipUI';
 import { BookOpen, CalendarDays, ChevronRight, GraduationCap, MapPin } from '@/shared/ui/icons';
-import { UI } from '@/shared/ui/theme';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 import { DAYS, findDay, SLOTS, todayName } from '@/features/timetable';
 
 function parseSlotMinutes(slot: string): { start: number; end: number; label: string; period: string; endLabel: string } {
@@ -41,6 +41,7 @@ function formatEyebrow(now: Date): string {
 
 export function HomeScreen() {
   const router = useRouter();
+  const chrome = useChromePadding();
   const profile = useRecord('profile');
   const attendance = useRecord('attendance');
   const schedule = useRecord('schedule');
@@ -105,8 +106,8 @@ export function HomeScreen() {
 
   return (
     <ScrollView
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[UI.blue]} />}
+      contentContainerStyle={[styles.content, chrome]}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}
     >
       <Text style={styles.eyebrow}>{formatEyebrow(now)}</Text>
       <Text style={styles.greeting}>

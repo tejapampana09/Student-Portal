@@ -3,15 +3,16 @@ import { createStyles } from '@/shared/lib/scale';
 import { Text } from '@/shared/ui/Text';
 import { ZoomableAvatar } from '@/shared/ui/ZoomableAvatar';
 import { ZipPageTitle } from '@/shared/ui/ZipUI';
-import { UI } from '@/shared/ui/theme';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 import { TEAM } from '../data/team';
 
 export function AboutScreen() {
+  const chrome = useChromePadding();
   return (
     <FlatList
       data={TEAM}
       keyExtractor={(item) => item.id.toString()}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, chrome]}
       ListHeaderComponent={
         <ZipPageTitle title="About" subtitle="Student Portal for SRM University AP" />
       }

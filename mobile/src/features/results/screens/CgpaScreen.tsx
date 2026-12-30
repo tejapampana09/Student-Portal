@@ -5,7 +5,7 @@ import { createStyles } from '@/shared/lib/scale';
 import { Plus, RotateCcw } from '@/shared/ui/icons';
 import { Text } from '@/shared/ui/Text';
 import { ZipPageTitle, ZipSegments } from '@/shared/ui/ZipUI';
-import { UI } from '@/shared/ui/theme';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 import { GradeSheet } from '../components/GradeSheet';
 import { ProjectionCard } from '../components/ProjectionCard';
 import { SubjectRow } from '../components/SubjectRow';
@@ -20,6 +20,7 @@ const MARKS_SEGMENTS = [
 
 export function CgpaScreen() {
   const router = useRouter();
+  const chrome = useChromePadding();
   const { subjects, manualMode, setManualMode, semesterLabel, currentCGPA, projectedCGPA, sgpa, diff, totalCredits, gradedCount, historyMissing, savedAt, loading, refresh, setGrade, renameSubject, changeCredits, stepGrade, addSubject, removeSubject, resetGrades } = useCgpaCalculator();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedSubject = subjects.find(s => s.id === selectedId);
@@ -31,7 +32,7 @@ export function CgpaScreen() {
 
   return (
     <>
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.container} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, chrome]}>
         <ZipPageTitle title="Marks" subtitle={semesterLabel ? `CGPA Calculator · Sem ${semesterLabel}` : 'CGPA Calculator'} savedAt={savedAt} loading={loading} onReload={refresh} />
         <ZipSegments
           items={[...MARKS_SEGMENTS]}

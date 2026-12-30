@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "com.srmap.studentportal",
-      "versionCode": 13,
+      "versionCode": 14,
       "allowBackup": false,
       "permissions": [
         "android.permission.INTERNET",
@@ -41,6 +41,7 @@
     "plugins": [
       "expo-router",
       "expo-status-bar",
+      "expo-font",
       ["expo-notifications", { "icon": "./src/assets/images/splash-icon.png", "color": "#195BE2" }],
       ["expo-secure-store", { "configureAndroidBackup": false, "faceIDPermission": false }],
       ["expo-splash-screen", { "image": "./src/assets/images/splash-icon.png", "imageWidth": 96, "resizeMode": "contain", "backgroundColor": "#F2F6FF" }],

@@ -13,6 +13,7 @@ import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { Text } from '@/shared/ui/Text';
 import { ChevronRight, Trash2 } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
+import { useChromePadding } from '@/shared/ui/theme';
 import { setPreferences, usePreferences, type Navigation, type StartPage } from '@/storage/preferences';
 import { getSavedAccounts, removeAccount, sameAccount, type SavedAccount } from '@/storage/vault';
 
@@ -27,6 +28,7 @@ function openLink(url: string): void {
 
 export function SettingsScreen() {
   const router = useRouter();
+  const chrome = useChromePadding();
   const { account } = useStore(session.state);
   const { startPage, navigation } = usePreferences();
   const [accounts, setAccounts] = useState<SavedAccount[]>(getSavedAccounts);
@@ -52,7 +54,7 @@ export function SettingsScreen() {
   ];
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={[styles.content, chrome]}>
       <ScreenHeader title="Settings" subtitle={`${APP_NAME} ${APP_VERSION}`} />
 
       <View style={styles.card}>

@@ -3,114 +3,114 @@ import { TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-na
 import type { AttendanceSubject } from '@/portal/types';
 import { createStyles } from '@/shared/lib/scale';
 import { Dialog } from '@/shared/ui/Dialog';
-import { Text } from '@/shared/ui/Text';
-import { toneFor } from '@/shared/ui/ZipUI';
-import { ChevronDown, ChevronRight, Info, Minus, Plus } from '@/shared/ui/icons';
+import { Text, TextInput } from '@/shared/ui/Text';
+import { AlertTriangle, Calculator, Info, RotateCcw } from '@/shared/ui/icons';
 import { UI } from '@/shared/ui/theme';
 import { planSubject, type CardPlan } from '../lib/cardPlan';
 
 const EMPTY_PLAN: CardPlan = { bunks: 0, attends: 0, odMl: 0 };
 
-function Stepper({ label, value, onChange }: { label: string; value: number; onChange: (next: number) => void }) {
-  return (
-    <View style={styles.counter}>
-      <Text style={styles.counterLabel}>{label}</Text>
-      <TouchableOpacity style={[styles.stepBtn, value === 0 && styles.stepDisabled]} disabled={value === 0} onPress={() => onChange(Math.max(0, value - 1))} accessibilityLabel={`Decrease ${label}`}>
-        <Minus size={16} color={UI.blue} />
-      </TouchableOpacity>
-      <Text style={styles.counterValue}>{value}</Text>
-      <TouchableOpacity style={[styles.stepBtn, value >= 100 && styles.stepDisabled]} disabled={value >= 100} onPress={() => onChange(Math.min(100, value + 1))} accessibilityLabel={`Increase ${label}`}>
-        <Plus size={16} color={UI.blue} />
-      </TouchableOpacity>
-    </View>
-  );
-}
-
 interface AttendanceCardProps {
   subject: AttendanceSubject;
   changed?: boolean;
+  grouped?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export const AttendanceCard = memo(function AttendanceCard({ subject, changed = false, style }: AttendanceCardProps) {
-  const [expanded, setExpanded] = useState(false);
-  const [plan, setPlan] = useState(EMPTY_PLAN);
+export const AttendanceCard = memo(function AttendanceCard({ subject, changed = false, grouped = false, style }: AttendanceCardProps) {
+  const [plan, setPlan] = useState<CardPlan>(EMPTY_PLAN);
   const [details, setDetails] = useState(false);
+  const [simMode, setSimMode] = useState<'bunks' | 'attends' | null>(null);
+  const [simValue, setSimValue] = useState('');
+
   const planned = plan.bunks > 0 || plan.attends > 0 || plan.odMl > 0;
   const figures = planSubject(subject, plan);
-  const tone = toneFor(figures.percentage);
-  const fillWidth = `${Math.max(0, Math.min(100, figures.percentage))}%` as const;
+  const pct = Math.max(0, Math.min(100, figures.percentage));
+  const isCritical = figures.percentage < 75;
+  const isWarning = figures.percentage >= 75 && figures.percentage <= 80;
 
-  const advice = !figures.total
-    ? 'No classes yet'
-    : figures.needed
-      ? `Attend the next ${figures.needed} to reach 75%`
-      : figures.canSkip
-        ? `Can miss ${figures.canSkip} and keep 75%`
-        : 'No classes to spare';
+  const accentColor = isCritical ? '#EF4444' : isWarning ? '#F59E0B' : '#10B981';
+  const fillWidth = `${pct}%` as const;
+
+  const openSim = (mode: 'bunks' | 'attends') => {
+    setSimValue(String(mode === 'bunks' ? plan.bunks || '' : plan.attends || ''));
+    setSimMode(mode);
+  };
+
+  const applySim = () => {
+    const parsed = Math.max(0, Math.min(100, parseInt(simValue, 10) || 0));
+    if (simMode === 'bunks') setPlan(current => ({ ...current, bunks: parsed }));
+    if (simMode === 'attends') setPlan(current => ({ ...current, attends: parsed }));
+    setSimMode(null);
+  };
 
   return (
-    <View style={[styles.card, (changed || planned) && styles.cardChanged, style]}>
-      <TouchableOpacity activeOpacity={0.75} onPress={() => setExpanded(v => !v)} accessibilityRole="button" accessibilityState={{ expanded }}>
-        <View style={styles.top}>
-          <View style={styles.names}>
-            <View style={styles.codeRow}>
-              <Text style={styles.code}>{subject.subject_code}</Text>
-              {changed || planned ? <Text style={styles.tag}>{planned ? 'PLANNED' : 'PREDICTED'}</Text> : null}
-            </View>
-            <Text style={styles.name}>{subject.subject_name}</Text>
-          </View>
-          <View style={[styles.badge, { backgroundColor: tone.bg }]}>
-            <Text style={[styles.badgeText, { color: tone.fg }]}>{Number(figures.percentage.toFixed(1))}%</Text>
-          </View>
-        </View>
-
-        <View style={styles.bar}>
-          <View style={[styles.barFill, { width: fillWidth, backgroundColor: tone.fg }]} />
-          <View style={styles.barTick} />
-        </View>
-
-        <View style={styles.bottom}>
-          <Text style={styles.meta}>
-            {figures.present} of {figures.total} present
-          </Text>
-          <View style={styles.whatIf}>
-            <Text style={styles.whatIfText}>What if</Text>
-            {expanded ? <ChevronDown size={15} color={UI.blue} /> : <ChevronRight size={15} color={UI.blue} />}
-          </View>
-        </View>
-      </TouchableOpacity>
-
-      {expanded ? (
-        <View style={styles.plan}>
-          <View style={styles.planTop}>
-            <Text style={styles.planMeta}>
-              {figures.absent} absent · {subject.od_ml_taken || 0} OD / ML
-            </Text>
-            <TouchableOpacity onPress={() => setDetails(true)} hitSlop={8} accessibilityLabel={`Details for ${subject.subject_name}`}>
-              <Info size={16} color={UI.blue} />
-            </TouchableOpacity>
-          </View>
-
-          <Stepper label="Attend" value={plan.attends} onChange={attends => setPlan({ ...plan, attends })} />
-          <Stepper label="Miss" value={plan.bunks} onChange={bunks => setPlan({ ...plan, bunks })} />
-          <Stepper label="OD / ML" value={plan.odMl} onChange={odMl => setPlan({ ...plan, odMl })} />
-
-          <View style={styles.projection}>
-            <Text style={styles.projPct}>{Number(figures.percentage.toFixed(1))}% </Text>
-            <Text style={styles.projAdvice}>{advice}</Text>
-          </View>
-
-          <View style={styles.bottom}>
-            <Text style={styles.hint}>Estimated with existing leave credit.</Text>
-            {planned ? (
-              <TouchableOpacity onPress={() => setPlan(EMPTY_PLAN)} hitSlop={8} accessibilityRole="button">
-                <Text style={styles.reset}>Reset</Text>
-              </TouchableOpacity>
+    <View style={[grouped ? styles.row : styles.card, (changed || planned) && !grouped && styles.cardChanged, style]}>
+      {/* Row 1 — code + name + % + OD/ML info */}
+      <View style={styles.row1}>
+        <View style={styles.names}>
+          <View style={styles.codeLine}>
+            <Text style={styles.code}>{subject.subject_code}</Text>
+            {planned || changed ? (
+              <Text style={styles.simTag}>· {planned ? 'simulated' : 'predicted'}</Text>
             ) : null}
           </View>
+          <Text style={styles.name}>{subject.subject_name}</Text>
         </View>
-      ) : null}
+        <View style={styles.pctWrap}>
+          <Text style={[styles.pctText, { color: accentColor }]}>{figures.percentage.toFixed(1)}%</Text>
+          <TouchableOpacity onPress={() => setDetails(true)} hitSlop={8} accessibilityLabel={`OD/ML details for ${subject.subject_name}`}>
+            <Info size={16} color="#94A3B8" />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Row 2 — 6px progress bar + inline counts */}
+      <View style={styles.barSection}>
+        <View style={styles.barTrack}>
+          <View style={[styles.barFill, { width: fillWidth, backgroundColor: accentColor }]} />
+        </View>
+        <View style={styles.barMeta}>
+          <Text style={styles.metaText}>{figures.present} attended · {figures.absent} absent</Text>
+          <Text style={styles.metaText}>{figures.total} total</Text>
+        </View>
+      </View>
+
+      {/* Row 3 — Quick inline stats */}
+      <View style={styles.statsRow}>
+        <Text style={styles.statText}>
+          OD/ML <Text style={styles.statBold}>{subject.od_ml_taken ?? 0}</Text>
+        </Text>
+        <Text style={styles.statText}>
+          Safe bunks <Text style={[styles.statBold, figures.canSkip > 0 && styles.safeColor]}>{figures.canSkip}</Text>
+        </Text>
+        {isCritical && figures.needed > 0 ? (
+          <View style={styles.needWrap}>
+            <AlertTriangle size={12} color="#EF4444" />
+            <Text style={styles.needText}>Need +{figures.needed} classes</Text>
+          </View>
+        ) : null}
+      </View>
+
+      {/* Row 4 — Simulate buttons */}
+      <View style={styles.simRow}>
+        <View style={styles.simLabelWrap}>
+          <Calculator size={12} color="#94A3B8" />
+          <Text style={styles.simLabel}>Simulate</Text>
+        </View>
+        <TouchableOpacity style={styles.simBtn} onPress={() => openSim('bunks')} accessibilityRole="button">
+          <Text style={styles.simBtnText}>Plan Bunks</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.simBtn} onPress={() => openSim('attends')} accessibilityRole="button">
+          <Text style={styles.simBtnBlue}>Target %</Text>
+        </TouchableOpacity>
+        {planned ? (
+          <TouchableOpacity style={styles.resetBtn} onPress={() => setPlan(EMPTY_PLAN)} hitSlop={8} accessibilityRole="button">
+            <RotateCcw size={12} color={UI.muted} />
+            <Text style={styles.resetText}>Reset</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
 
       {details ? (
         <Dialog visible title={subject.subject_name} message={subject.subject_code} onClose={() => setDetails(false)}>
@@ -121,41 +121,64 @@ export const AttendanceCard = memo(function AttendanceCard({ subject, changed = 
           </View>
         </Dialog>
       ) : null}
+
+      {simMode ? (
+        <Dialog
+          visible
+          title={simMode === 'bunks' ? 'Plan Your Bunks' : 'Target Attendance Calculator'}
+          message={simMode === 'bunks' ? 'Enter how many upcoming classes you plan to miss.' : 'Enter how many upcoming classes you plan to attend.'}
+          onClose={() => setSimMode(null)}
+          cancelLabel="Cancel"
+          confirmLabel={simMode === 'bunks' ? 'Simulate Bunks' : 'Simulate Attendance'}
+          onConfirm={applySim}
+        >
+          <TextInput
+            style={styles.simInput}
+            value={simValue}
+            onChangeText={text => setSimValue(text.replace(/[^0-9]/g, '').slice(0, 3))}
+            keyboardType="number-pad"
+            placeholder="0"
+            placeholderTextColor="#94A3B8"
+            autoFocus
+          />
+        </Dialog>
+      ) : null}
     </View>
   );
 });
 
 const styles = createStyles({
-  card: { backgroundColor: UI.surface, padding: 16, borderRadius: 19, borderWidth: 1, borderColor: UI.border, shadowColor: '#193E73', shadowOpacity: 0.04, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  row: { paddingVertical: 15, gap: 10 },
+  card: { backgroundColor: UI.surface, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: UI.border, gap: 10 },
   cardChanged: { borderColor: UI.blue },
-  top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+  row1: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   names: { flex: 1, minWidth: 0 },
-  codeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  code: { fontSize: 12, fontWeight: '600', color: UI.muted },
-  tag: { fontSize: 9, fontWeight: '800', color: UI.blue, backgroundColor: UI.bgSoft, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
-  name: { fontSize: 15, fontWeight: '700', color: UI.ink, marginTop: 3 },
-  badge: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 10 },
-  badgeText: { fontSize: 13, fontWeight: '800' },
-  bar: { position: 'relative', width: '100%', height: 6, borderRadius: 5, backgroundColor: UI.track, marginTop: 14, marginBottom: 10 },
-  barFill: { height: '100%', borderRadius: 5 },
-  barTick: { position: 'absolute', left: '75%', width: 2, height: 12, top: -3, backgroundColor: '#253F6A' },
-  bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  meta: { fontSize: 12, fontWeight: '500', color: UI.muted },
-  whatIf: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  whatIfText: { fontSize: 12, fontWeight: '700', color: UI.blue },
-  plan: { marginTop: 13, borderTopWidth: 1, borderTopColor: UI.border, paddingTop: 12, gap: 6 },
-  planTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
-  planMeta: { fontSize: 13, color: UI.muted, fontWeight: '500' },
-  counter: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 2 },
-  counterLabel: { flex: 1, fontSize: 14, fontWeight: '500', color: UI.ink },
-  stepBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: UI.surfaceMuted, alignItems: 'center', justifyContent: 'center' },
-  stepDisabled: { opacity: 0.45 },
-  counterValue: { minWidth: 26, textAlign: 'center', fontSize: 15, fontWeight: '800', color: UI.ink },
-  projection: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', backgroundColor: UI.surfaceMuted, padding: 13, borderRadius: 14, marginTop: 6 },
-  projPct: { fontSize: 16, fontWeight: '800', color: '#214E99' },
-  projAdvice: { fontSize: 13, fontWeight: '600', color: '#214E99', flexShrink: 1 },
-  hint: { fontSize: 11, color: UI.muted, fontWeight: '500' },
-  reset: { fontSize: 12, color: UI.blue, fontWeight: '700' },
+  codeLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  code: { fontSize: 10, fontFamily: 'monospace', color: '#64748B', letterSpacing: 0.4, textTransform: 'uppercase' },
+  simTag: { fontSize: 10, fontWeight: '600', color: '#2563EB' },
+  name: { fontSize: 13.5, fontWeight: '600', color: '#0F172A', marginTop: 2, lineHeight: 19 },
+  pctWrap: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 2 },
+  pctText: { fontSize: 14, fontWeight: '700' },
+  barSection: { gap: 4 },
+  barTrack: { width: '100%', height: 6, borderRadius: 3, backgroundColor: '#F1F5F9', overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 3 },
+  barMeta: { flexDirection: 'row', justifyContent: 'space-between' },
+  metaText: { fontSize: 10.5, color: '#64748B', fontWeight: '400' },
+  statsRow: { flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' },
+  statText: { fontSize: 11.5, color: '#64748B' },
+  statBold: { fontWeight: '600', color: '#0F172A' },
+  safeColor: { color: '#059669' },
+  needWrap: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' },
+  needText: { fontSize: 11, fontWeight: '600', color: '#EF4444' },
+  simRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  simLabelWrap: { flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: 2 },
+  simLabel: { fontSize: 10.5, color: '#94A3B8', fontWeight: '500' },
+  simBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+  simBtnText: { fontSize: 11.5, fontWeight: '600', color: '#334155' },
+  simBtnBlue: { fontSize: 11.5, fontWeight: '600', color: '#2563EB' },
+  resetBtn: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4 },
+  resetText: { fontSize: 11, color: '#64748B', fontWeight: '500' },
   details: { gap: 8, marginTop: 14 },
-  detail: { fontSize: 14, fontWeight: '600', color: UI.ink }
+  detail: { fontSize: 13.5, fontWeight: '500', color: UI.ink },
+  simInput: { marginTop: 12, height: 48, borderRadius: 12, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC', paddingHorizontal: 14, fontSize: 16, fontWeight: '600', color: '#0F172A', textAlign: 'center' },
 });

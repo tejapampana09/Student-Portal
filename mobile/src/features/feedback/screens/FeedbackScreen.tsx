@@ -10,7 +10,7 @@ import { Text, TextInput } from '@/shared/ui/Text';
 import { ZipPageTitle } from '@/shared/ui/ZipUI';
 import { CircleCheck, CircleX, Shuffle, Square, SquareCheck } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
-import { UI } from '@/shared/ui/theme';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 import comments from '../data/comments.json';
 
 function randomComment(): string {
@@ -18,6 +18,7 @@ function randomComment(): string {
 }
 
 export function FeedbackScreen() {
+  const chrome = useChromePadding();
   const [page, setPage] = useState<FeedbackPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<PortalError | null>(null);
@@ -62,7 +63,7 @@ export function FeedbackScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="always" refreshControl={<RefreshControl refreshing={loading && !!page} onRefresh={load} colors={[UI.blue]} />}>
+    <ScrollView contentContainerStyle={[styles.content, chrome]} keyboardShouldPersistTaps="always" refreshControl={<RefreshControl refreshing={loading && !!page} onRefresh={load} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}>
       <ZipPageTitle title="Feedback" subtitle="End-term faculty feedback" loading={loading} onReload={sending ? undefined : load} />
 
       {results.length ? (

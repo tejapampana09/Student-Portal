@@ -10,7 +10,7 @@ import { useStore } from '@/shared/lib/store';
 import { Text } from '@/shared/ui/Text';
 import { toneFor, ZipPageTitle, ZipSegments } from '@/shared/ui/ZipUI';
 import { ChevronDown, ChevronUp } from '@/shared/ui/icons';
-import { UI } from '@/shared/ui/theme';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 
 const ATT_SEGMENTS = [
   { value: 'attendance', label: 'Subjects' },
@@ -20,6 +20,7 @@ const ATT_SEGMENTS = [
 
 export function HistoryScreen() {
   const router = useRouter();
+  const chrome = useChromePadding();
   const { account } = useStore(session.state);
   const [dates, setDates] = useState<string[]>([]);
   const [open, setOpen] = useState<{ date: string; subjects: AttendanceSubject[] } | null>(null);
@@ -31,7 +32,7 @@ export function HistoryScreen() {
   const toggle = (date: string) => setOpen(open?.date === date || !account ? null : { date, subjects: readHistory(account, date) ?? [] });
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={[styles.content, chrome]}>
       <ZipPageTitle title="Attendance" subtitle="Daily snapshots saved on this device" />
       <ZipSegments
         items={[...ATT_SEGMENTS]}

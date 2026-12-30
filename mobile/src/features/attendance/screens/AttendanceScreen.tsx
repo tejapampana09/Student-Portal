@@ -1,14 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { peek, reload, useRecord } from '@/records/records';
 import { createStyles } from '@/shared/lib/scale';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text } from '@/shared/ui/Text';
-import { ZipOverallHero, ZipPageTitle, ZipSegments } from '@/shared/ui/ZipUI';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Calculator, RotateCcw } from '@/shared/ui/icons';
+import { ArrowDown, ArrowUp, ArrowUpDown, Calculator, History, RotateCcw, Sparkles } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
-import { UI } from '@/shared/ui/theme';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 import { setPreferences, usePreferences, type SortOrder } from '@/storage/preferences';
 import { AttendanceCard } from '../components/AttendanceCard';
 import { WhatIfDialog } from '../components/WhatIfDialog';
@@ -20,12 +19,7 @@ type DayMap = Record<string, SimulationDayStatus>;
 type Counts = Map<string, { p: number; a: number }>;
 
 const NEXT_SORT: Record<SortOrder, SortOrder> = { default: 'asc', asc: 'desc', desc: 'default' };
-const SORT_LABEL: Record<SortOrder, string> = { default: 'college order', asc: 'lowest first', desc: 'highest first' };
-const ATT_SEGMENTS = [
-  { value: 'attendance', label: 'Subjects' },
-  { value: 'hourly', label: 'Hourly' },
-  { value: 'history', label: 'History' },
-] as const;
+const SORT_LABEL: Record<SortOrder, string> = { default: 'Default', asc: 'Lowest first', desc: 'Highest first' };
 
 function without(days: DayMap, date: string): DayMap {
   return Object.fromEntries(Object.entries(days).filter(([key]) => key !== date));
@@ -33,6 +27,7 @@ function without(days: DayMap, date: string): DayMap {
 
 export function AttendanceScreen() {
   const router = useRouter();
+  const chrome = useChromePadding();
   const attendance = useRecord('attendance');
   const schedule = useRecord('schedule');
   const { attendanceSort } = usePreferences();
@@ -62,21 +57,6 @@ export function AttendanceScreen() {
     return list.sort((a, b) => direction * ((parseFloat(a.subject.attendance_percentage) || 0) - (parseFloat(b.subject.attendance_percentage) || 0)));
   }, [subjects, simulation, simulating, today, attendanceSort]);
 
-  const summary = useMemo(() => {
-    let conducted = 0;
-    let present = 0;
-    let below = 0;
-    for (const row of rows) {
-      const total = Number(row.subject.classes_conducted) || 0;
-      const pct = parseFloat(row.subject.attendance_percentage) || 0;
-      const att = Math.round((pct * total) / 100);
-      conducted += total;
-      present += att;
-      if (total > 0 && pct < 75) below += 1;
-    }
-    return { conducted, percent: conducted ? (present * 100) / conducted : 0, below };
-  }, [rows]);
-
   const setDay = useCallback((date: string, status: SimulationDayStatus) => setDays(current => ({ ...current, [date]: status })), []);
   const removeDay = useCallback((date: string) => setDays(current => without(current, date)), []);
   const toggleDay = useCallback((date: string) => setDays(current => {
@@ -104,81 +84,83 @@ export function AttendanceScreen() {
     }
     setDays({});
     setPrediction({ source: attendance.value, counts: countTodayAttendance(records, shapes) });
-    toast.success(`Added ${records.length} class${records.length === 1 ? '' : 'es'} from today.`);
+    toast.success(`Predicted today's changes from ${records.length} class${records.length === 1 ? '' : 'es'}.`);
   };
 
-  const SortIcon = attendanceSort === 'asc' ? ArrowUpNarrowWide : ArrowDownWideNarrow;
+  const SortIcon = attendanceSort === 'asc' ? ArrowUp : attendanceSort === 'desc' ? ArrowDown : ArrowUpDown;
+
   return (
     <>
-      <FlatList
-        data={rows}
-        keyExtractor={(item, index) => `${item.subject.subject_code}-${index}`}
-        contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={attendance.loading && !!attendance.value} onRefresh={refresh} colors={[UI.blue]} />}
-        ListHeaderComponent={(
-          <View style={styles.top}>
-            <ZipPageTitle
-              title="Attendance"
-              savedAt={attendance.savedAt}
-              loading={attendance.loading}
-              onReload={refresh}
-              extra={
-                <TouchableOpacity style={styles.sort} onPress={() => setPreferences({ attendanceSort: NEXT_SORT[attendanceSort] })} hitSlop={6} accessibilityLabel={`Sorted by ${SORT_LABEL[attendanceSort]}. Change order`}>
-                  <SortIcon size={17} color={attendanceSort === 'default' ? UI.muted : UI.blue} />
-                </TouchableOpacity>
-              }
-            />
+      <ScrollView
+        contentContainerStyle={[styles.content, chrome]}
+        refreshControl={<RefreshControl refreshing={attendance.loading && !!attendance.value} onRefresh={refresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}
+      >
+        <View style={styles.headerBlock}>
+          <Text style={styles.title}>Attendance & Course Analytics</Text>
+          <Text style={styles.subtitle}>{rows.length} enrolled subjects · 75% minimum threshold</Text>
+        </View>
 
-            <ZipOverallHero percent={summary.percent} belowCount={summary.below} hasData={summary.conducted > 0} />
+        <View style={styles.controls}>
+          {selected || today ? (
+            <TouchableOpacity style={styles.ghostBtn} onPress={reset} accessibilityRole="button">
+              <RotateCcw size={14} color={UI.ink} />
+              <Text style={styles.ghostText}>Reset</Text>
+            </TouchableOpacity>
+          ) : null}
 
-            <ZipSegments
-              items={[...ATT_SEGMENTS]}
-              active="attendance"
-              onSelect={route => {
-                if (route === 'hourly') router.navigate('/hourly');
-                else if (route === 'history') router.navigate('/history');
-              }}
-            />
+          <TouchableOpacity style={styles.calcBtn} onPress={calculateToday} disabled={calculating || !subjects.length} accessibilityRole="button">
+            {calculating ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <Sparkles size={14} color="#FFFFFF" />
+                <Text style={styles.calcText}>Calculate Today</Text>
+              </>
+            )}
+          </TouchableOpacity>
 
-            <View style={styles.tools}>
-              <TouchableOpacity style={[styles.tool, simulating && styles.toolActive]} onPress={() => setWhatIf(true)} accessibilityRole="button">
-                <Calculator size={14} color={simulating ? '#FFF' : UI.blue} strokeWidth={2.3} />
-                <Text style={[styles.toolText, simulating && styles.toolTextActive]}>What If?{selected ? ` (${selected})` : ''}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.tool, styles.toolActive]} onPress={calculateToday} disabled={calculating || !subjects.length} accessibilityRole="button">
-                {calculating ? <ActivityIndicator size="small" color="#FFF" /> : <Text style={[styles.toolText, styles.toolTextActive]}>Calculate Today</Text>}
-              </TouchableOpacity>
-              {selected || today ? <TouchableOpacity style={styles.reset} onPress={reset} accessibilityLabel="Reset projection"><RotateCcw size={15} color={UI.blue} strokeWidth={2.3} /></TouchableOpacity> : null}
-            </View>
+          <TouchableOpacity style={styles.iconBtn} onPress={() => setWhatIf(true)} accessibilityLabel="Simulate days">
+            <Calculator size={16} color={simulating ? UI.blue : UI.ink} />
+          </TouchableOpacity>
 
-            {rows.length ? (
-              <View style={styles.sectionHead}>
-                <Text style={styles.sectionTitle}>By subject</Text>
-                <Text style={styles.sectionSub}>Target 75%</Text>
+          <TouchableOpacity style={styles.iconBtn} onPress={() => router.navigate('/history')} accessibilityLabel="Attendance History">
+            <History size={16} color={UI.ink} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.iconBtn} onPress={() => setPreferences({ attendanceSort: NEXT_SORT[attendanceSort] })} accessibilityLabel={`Sort: ${SORT_LABEL[attendanceSort]}`}>
+            <SortIcon size={16} color={attendanceSort === 'default' ? UI.ink : UI.blue} />
+          </TouchableOpacity>
+        </View>
+
+        <RecordNote empty={!subjects.length} loading={attendance.loading} error={attendance.error} emptyText="No attendance records loaded yet." onRetry={refresh} />
+
+        {rows.length ? (
+          <View style={styles.groupedCard}>
+            {rows.map((item, index) => (
+              <View key={`${item.subject.subject_code}-${index}`} style={index < rows.length - 1 && styles.divider}>
+                <AttendanceCard subject={item.subject} changed={item.changed} grouped />
               </View>
-            ) : null}
-
-            <RecordNote empty={!subjects.length} loading={attendance.loading} error={attendance.error} emptyText="The college site has no attendance for you yet." onRetry={refresh} />
+            ))}
           </View>
-        )}
-        renderItem={({ item }) => <AttendanceCard subject={item.subject} changed={item.changed} />}
-      />
+        ) : null}
+      </ScrollView>
+
       <WhatIfDialog visible={whatIf} onClose={() => setWhatIf(false)} dateStatusMap={days} summary={simulation} onToggleDate={toggleDay} onSetDateStatus={setDay} onRemoveDate={removeDay} onClear={reset} />
     </>
   );
 }
 
 const styles = createStyles({
-  content: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28, gap: 12 },
-  top: { gap: 14 },
-  sort: { width: 40, height: 40, borderRadius: 20, backgroundColor: UI.surface, borderWidth: 1, borderColor: UI.border, justifyContent: 'center', alignItems: 'center' },
-  tools: { flexDirection: 'row', gap: 9 },
-  tool: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, height: 44, borderRadius: 14, borderWidth: 1, borderColor: UI.borderStrong, backgroundColor: UI.surface },
-  toolActive: { backgroundColor: UI.blue, borderColor: UI.blue },
-  toolText: { fontSize: 13, fontWeight: '700', color: UI.ink },
-  toolTextActive: { color: '#FFFFFF' },
-  reset: { width: 44, height: 44, borderRadius: 14, backgroundColor: UI.bgSoft, justifyContent: 'center', alignItems: 'center' },
-  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
-  sectionTitle: { fontSize: 19, fontWeight: '800', color: UI.ink, letterSpacing: -0.5 },
-  sectionSub: { fontSize: 12, fontWeight: '600', color: UI.muted },
+  content: { paddingHorizontal: 16, gap: 14 },
+  headerBlock: { gap: 2 },
+  title: { fontSize: 22, fontWeight: '700', color: '#0F172A', letterSpacing: -0.5, lineHeight: 28 },
+  subtitle: { fontSize: 12, color: '#64748B', fontWeight: '400' },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  calcBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 15, borderRadius: 12, backgroundColor: '#2563EB', shadowColor: '#06B6D4', shadowOpacity: 0.28, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  calcText: { fontSize: 12, fontWeight: '600', color: '#FFFFFF' },
+  ghostBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 38, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
+  ghostText: { fontSize: 12, fontWeight: '500', color: '#0F172A' },
+  iconBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center' },
+  groupedCard: { backgroundColor: '#FFFFFF', borderRadius: 18, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 16 },
+  divider: { borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
 });

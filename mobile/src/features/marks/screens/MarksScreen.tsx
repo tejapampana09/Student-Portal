@@ -6,7 +6,7 @@ import { createStyles } from '@/shared/lib/scale';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text } from '@/shared/ui/Text';
 import { ZipPageTitle, ZipSegments } from '@/shared/ui/ZipUI';
-import { UI } from '@/shared/ui/theme';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 
 const MARKS_SEGMENTS = [
   { value: 'marks', label: 'Internals' },
@@ -17,12 +17,13 @@ const MARKS_SEGMENTS = [
 
 export function MarksScreen() {
   const router = useRouter();
+  const chrome = useChromePadding();
   const { value, savedAt, loading, error, refresh } = useRecord('marks');
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const marks = value ?? [];
 
   return (
-    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading && !!value} onRefresh={refresh} colors={[UI.blue]} />}>
+    <ScrollView contentContainerStyle={[styles.content, chrome]} refreshControl={<RefreshControl refreshing={loading && !!value} onRefresh={refresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}>
       <ZipPageTitle title="Marks" savedAt={savedAt} loading={loading} onReload={refresh} />
 
       <ZipSegments

@@ -1,6 +1,15 @@
 import { useEffect } from 'react';
 import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import {
+  Poppins_300Light,
+  Poppins_400Regular,
+  Poppins_500Medium,
+  Poppins_600SemiBold,
+  Poppins_700Bold,
+  Poppins_800ExtraBold,
+  useFonts,
+} from '@expo-google-fonts/poppins';
 import { session } from '@/portal/client';
 import { startAnalytics, trackScreen } from '@/shared/lib/analytics';
 import { useStore } from '@/shared/lib/store';
@@ -9,6 +18,14 @@ import { ToastHost } from '@/shared/ui/toast';
 export default function RootLayout() {
   const { account } = useStore(session.state);
   const pathname = usePathname();
+  useFonts({
+    Poppins_300Light,
+    Poppins_400Regular,
+    Poppins_500Medium,
+    Poppins_600SemiBold,
+    Poppins_700Bold,
+    Poppins_800ExtraBold,
+  });
 
   useEffect(startAnalytics, []);
   useEffect(() => trackScreen(pathname), [pathname]);

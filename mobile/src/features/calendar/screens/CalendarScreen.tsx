@@ -5,6 +5,7 @@ import { createStyles } from '@/shared/lib/scale';
 import { Chips } from '@/shared/ui/Chips';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { Text } from '@/shared/ui/Text';
+import { useChromePadding } from '@/shared/ui/theme';
 import { currentTerm, eventStatus, NOTES, TERMS, type CalendarEvent, type EventStatus, type Term } from '../lib/calendar';
 
 const OPTIONS: { value: Term; label: string }[] = [{ value: 'odd', label: 'Odd semester' }, { value: 'even', label: 'Even semester' }, { value: 'summer', label: 'Summer term' }];
@@ -38,12 +39,13 @@ function EventList({ title, events, showPast }: { title: string; events: Calenda
 }
 
 export function CalendarScreen() {
+  const chrome = useChromePadding();
   const [term, setTerm] = useState<Term>(currentTerm);
   const [showPast, setShowPast] = useState(false);
   const { events, holidays } = TERMS[term];
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={[styles.content, chrome]}>
       <ScreenHeader title="Academic Calendar" subtitle="AY 2026-27, saved in the app" />
       <Chips options={OPTIONS} selected={term} onSelect={setTerm} />
       {events.length || holidays.length ? <TouchableOpacity onPress={() => setShowPast(!showPast)} hitSlop={8} accessibilityRole="button"><Text style={styles.toggle}>{showPast ? 'Hide completed dates' : 'Show completed dates'}</Text></TouchableOpacity> : <Text style={styles.empty}>The academic calendar lists no dates for this term.</Text>}

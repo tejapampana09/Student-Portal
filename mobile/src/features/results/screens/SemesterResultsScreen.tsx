@@ -7,7 +7,7 @@ import { Chips } from '@/shared/ui/Chips';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text } from '@/shared/ui/Text';
 import { ZipPageTitle, ZipSegments } from '@/shared/ui/ZipUI';
-import { UI } from '@/shared/ui/theme';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 import { gpaFromTotals, parseSemesterNumber, resultTotals } from '../lib/gpa';
 
 const MARKS_SEGMENTS = [
@@ -19,6 +19,7 @@ const MARKS_SEGMENTS = [
 
 export function SemesterResultsScreen() {
   const router = useRouter();
+  const chrome = useChromePadding();
   const { value, savedAt, loading, error, refresh } = useRecord('results');
   const [chosen, setChosen] = useState('all');
   const rows = useMemo(() => value?.rows ?? [], [value]);
@@ -29,7 +30,7 @@ export function SemesterResultsScreen() {
   const cgpa = gpaFromTotals(semester === 'all' ? resultTotals(rows) : resultTotals(rows, parseSemesterNumber(semester) + 1));
 
   return (
-    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading && !!value} onRefresh={refresh} colors={[UI.blue]} />}>
+    <ScrollView contentContainerStyle={[styles.content, chrome]} refreshControl={<RefreshControl refreshing={loading && !!value} onRefresh={refresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}>
       <ZipPageTitle title="Marks" subtitle={value?.cgpa ? `Overall CGPA ${value.cgpa}` : 'Semester results'} savedAt={savedAt} loading={loading} onReload={refresh} />
       <ZipSegments
         items={[...MARKS_SEGMENTS]}

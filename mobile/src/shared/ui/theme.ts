@@ -1,33 +1,46 @@
-/** Design tokens matching the StudentPortal-Direct light university UI. */
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+/** Design tokens blending the website slate/blue glass UI with Student Portal palette. */
 export const UI = {
-  bg: '#F4F7FF',
+  bg: '#F8FAFC',
   bgCover: '#FCFDFF',
-  bgSoft: '#EAF1FF',
-  bgTint: '#E3EBFB',
+  bgSoft: '#EFF6FF',
+  bgTint: '#E8EEF8',
   surface: '#FFFFFF',
-  surfaceAlt: '#F5F8FF',
-  surfaceMuted: '#EDF4FF',
-  border: '#E5EBF6',
-  borderStrong: '#DCE4F2',
-  borderNav: '#DFE7F6',
-  ink: '#12213F',
-  muted: '#61718C',
-  subtle: '#78869C',
-  blue: '#195BE2',
-  blueBright: '#206CFB',
-  blueDeep: '#204BD2',
-  navy: '#12265E',
+  surfaceAlt: '#F1F5F9',
+  surfaceMuted: '#EFF6FF',
+  border: '#E2E8F0',
+  borderStrong: '#CBD5E1',
+  borderNav: '#E2E8F0',
+  ink: '#0F172A',
+  muted: '#64748B',
+  subtle: '#94A3B8',
+  blue: '#2563EB',
+  blueBright: '#3B82F6',
+  blueDeep: '#1D4ED8',
+  navy: '#0F172A',
   navyDark: '#0C2662',
   navyMid: '#123887',
   avatar: '#183564',
-  good: '#007953',
-  goodBg: '#DCF7ED',
-  warn: '#935500',
-  warnBg: '#FFF2D7',
-  warnBorder: '#F0D793',
-  bad: '#B33140',
-  badBg: '#FFE7E9',
+  good: '#059669',
+  goodBg: '#DCFCE7',
+  warn: '#D97706',
+  warnBg: '#FEF3C7',
+  warnBorder: '#FDE68A',
+  bad: '#DC2626',
+  badBg: '#FEE2E2',
   purple: '#7842CF',
   purpleBg: '#EFEAFE',
-  track: '#E8EEF7',
+  track: '#E2E8F0',
 } as const;
+
+export const TOP_BAR_HEIGHT = 60;
+export const FLOATING_DOCK_CLEARANCE = 92;
+
+export function useChromePadding() {
+  const insets = useSafeAreaInsets();
+  return {
+    paddingTop: insets.top + TOP_BAR_HEIGHT + 14,
+    paddingBottom: Math.max(insets.bottom, 12) + FLOATING_DOCK_CLEARANCE,
+  };
+}

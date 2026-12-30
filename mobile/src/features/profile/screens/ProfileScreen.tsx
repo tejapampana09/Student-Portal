@@ -14,7 +14,7 @@ import { ZoomableAvatar } from '@/shared/ui/ZoomableAvatar';
 import { ZipPageTitle } from '@/shared/ui/ZipUI';
 import { Bell, ChevronRight, LogOut, RefreshCw, User } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
-import { UI } from '@/shared/ui/theme';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 import { cancelClassReminders, getRemindersEnabled, saveRemindersEnabled, syncClassReminders } from '../lib/reminders';
 
 const FIELDS: { key: keyof Profile; label: string }[] = [
@@ -26,6 +26,7 @@ const FIELDS: { key: keyof Profile; label: string }[] = [
 ];
 
 export function ProfileScreen() {
+  const chrome = useChromePadding();
   const { account } = useStore(session.state);
   const { value: profile, savedAt, loading, error } = useRecord('profile');
   const { value: photo } = useRecord('photo');
@@ -79,7 +80,7 @@ export function ProfileScreen() {
   const metaLine = [profile?.program, profile?.section, profile?.semester ? `Sem ${profile.semester}` : ''].filter(Boolean).join(' · ');
 
   return (
-    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading && !!profile} onRefresh={refresh} colors={[UI.blue]} />}>
+    <ScrollView contentContainerStyle={[styles.content, chrome]} refreshControl={<RefreshControl refreshing={loading && !!profile} onRefresh={refresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}>
       <ZipPageTitle title="Profile" savedAt={savedAt} loading={loading} onReload={refresh} />
       <RecordNote empty={!profile} loading={loading} error={error} emptyText="Your profile is not available." onRetry={refresh} />
 

@@ -5,15 +5,16 @@ import { createStyles } from '@/shared/lib/scale';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text } from '@/shared/ui/Text';
 import { ZipPageTitle } from '@/shared/ui/ZipUI';
-import { UI } from '@/shared/ui/theme';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 
 export function SubjectsScreen() {
+  const chrome = useChromePadding();
   const { value, savedAt, loading, error, refresh } = useRecord('schedule');
   const [openCode, setOpenCode] = useState<string | null>(null);
   const subjects = value?.subjects ?? [];
 
   return (
-    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading && !!value} onRefresh={refresh} colors={[UI.blue]} />}>
+    <ScrollView contentContainerStyle={[styles.content, chrome]} refreshControl={<RefreshControl refreshing={loading && !!value} onRefresh={refresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}>
       <ZipPageTitle title="Subjects" subtitle={`${subjects.length} registered courses`} savedAt={savedAt} loading={loading} onReload={refresh} />
       <RecordNote empty={!subjects.length} loading={loading} error={error} emptyText="No registered subjects were found." onRetry={refresh} />
 

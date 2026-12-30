@@ -8,7 +8,7 @@ import { Chips } from '@/shared/ui/Chips';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text } from '@/shared/ui/Text';
 import { ZipPageTitle, ZipSegments } from '@/shared/ui/ZipUI';
-import { UI } from '@/shared/ui/theme';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 
 interface Group {
   id: string;
@@ -41,6 +41,7 @@ function groupRows(rows: PastInternalRow[]): Group[] {
 
 export function PastInternalsScreen() {
   const router = useRouter();
+  const chrome = useChromePadding();
   const semesters = useRecord('pastSemesters');
   const [chosen, setChosen] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -55,7 +56,7 @@ export function PastInternalsScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading && !!marks.value} onRefresh={refresh} colors={[UI.blue]} />}>
+    <ScrollView contentContainerStyle={[styles.content, chrome]} refreshControl={<RefreshControl refreshing={loading && !!marks.value} onRefresh={refresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}>
       <ZipPageTitle title="Marks" subtitle="Past internal assessments" savedAt={marks.savedAt} loading={loading} onReload={refresh} />
       <ZipSegments
         items={[...MARKS_SEGMENTS]}

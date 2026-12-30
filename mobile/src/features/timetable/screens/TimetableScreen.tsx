@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, TouchableOpacity, View } from 'react-native';
 import { AttendanceCard, findMatchingSubject, toAttendanceShape } from '@/features/attendance';
 import { parsePeriod } from '@/portal/period';
@@ -7,203 +7,219 @@ import { createStyles } from '@/shared/lib/scale';
 import { BottomSheet } from '@/shared/ui/BottomSheet';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text } from '@/shared/ui/Text';
-import { ZipPageTitle } from '@/shared/ui/ZipUI';
-import { MapPin } from '@/shared/ui/icons';
-import { UI } from '@/shared/ui/theme';
-import { ClassStatus } from '../components/ClassStatus';
+import { ChevronLeft, ChevronRight, MapPin } from '@/shared/ui/icons';
+import { UI, useChromePadding } from '@/shared/ui/theme';
 import { DAYS, findDay, SLOTS, todayName } from '../lib/timetable';
 
 type Selected = { code: string; name: string; venue: string; day: string; slot: string };
 
-function parseSlotMinutes(slot: string): { start: number; end: number; label: string; period: string; endLabel: string } {
-  const toMin = (t: string) => {
-    const [h, m] = t.split(':').map(Number);
-    return (h < 8 ? h + 12 : h) * 60 + m;
-  };
-  const fmt = (min: number) => {
-    const h24 = Math.floor(min / 60);
-    const m = min % 60;
-    const h12 = h24 % 12 || 12;
-    return `${h12}:${String(m).padStart(2, '0')} ${h24 >= 12 ? 'PM' : 'AM'}`;
-  };
-  const [s, e] = slot.split('-').map(toMin);
-  const [label, period] = fmt(s).split(' ');
-  return { start: s, end: e, label, period, endLabel: fmt(e) };
+const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+
+function toMinutes(t: string): number {
+  const [h, m] = t.split(':').map(Number);
+  return (h < 8 ? h + 12 : h) * 60 + m;
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const s = Math.max(0, totalSeconds);
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
 export function TimetableScreen() {
+  const chrome = useChromePadding();
   const schedule = useRecord('schedule');
   const { value: attendance } = useRecord('attendance');
   const [selected, setSelected] = useState<Selected | null>(null);
-  const [pickedDay, setPickedDay] = useState('');
-  const [viewMode, setViewMode] = useState<'timeline' | 'grid'>('timeline');
-  const [openSubject, setOpenSubject] = useState<string | null>(null);
-  const timetable = useMemo(() => schedule.value?.timetable ?? [], [schedule.value]);
-  const subjectsList = useMemo(() => schedule.value?.subjects ?? [], [schedule.value]);
-  const names = useMemo(() => new Map(subjectsList.map(subject => [subject.code, subject.name])), [subjectsList]);
-  const now = new Date();
-  const today = todayName(now);
-  const activeDay = pickedDay || today || DAYS[0];
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const dayPeriods = useMemo(() => {
-    const subjects = findDay(timetable, activeDay)?.subjects ?? [];
-    return SLOTS.map((slot, index) => {
-      const parsed = parsePeriod(subjects[index]);
-      return { ...parsed, slot, name: names.get(parsed.code) ?? parsed.code, time: parseSlotMinutes(slot) };
-    }).filter(p => p.code);
-  }, [timetable, activeDay, names]);
+  const now = new Date(nowMs);
+  const todayJs = now.getDay();
+  const isWeekend = todayJs === 0 || todayJs === 6;
+  const defaultDayIdx = todayJs >= 1 && todayJs <= 5 ? todayJs - 1 : 0;
+  const [selectedDayIdx, setSelectedDayIdx] = useState(defaultDayIdx);
 
-  const firstUpcoming = activeDay === today ? dayPeriods.findIndex(p => p.time.end > nowMinutes) : -1;
+  const selectedDay = DAYS[selectedDayIdx];
+  const currentDay = todayName(now) ?? '';
+  const minsNow = now.getHours() * 60 + now.getMinutes();
 
-  const record = useMemo(() => {
-    if (!selected || !attendance) return null;
-    const shapes = attendance.map(toAttendanceShape);
-    const match = findMatchingSubject(selected.code, shapes) ?? findMatchingSubject(selected.name, shapes);
-    return attendance.find(subject => subject.subject_code === match?.subject_code) ?? null;
-  }, [selected, attendance]);
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const timetable = schedule.value?.timetable ?? [];
+  const nameMap = new Map((schedule.value?.subjects ?? []).map(subject => [subject.code, subject.name]));
+
+  // Live ongoing class for today
+  const todayRow = !isWeekend && currentDay ? findDay(timetable, currentDay) : undefined;
+  let ongoing: { code: string; name: string; venue: string; endsAt: number } | null = null;
+  if (todayRow) {
+    for (let i = 0; i < SLOTS.length; i += 1) {
+      const [startStr, endStr] = SLOTS[i].split('-');
+      const start = toMinutes(startStr);
+      const end = toMinutes(endStr);
+      if (minsNow >= start && minsNow < end) {
+        const parsed = parsePeriod(todayRow.subjects[i]);
+        if (parsed.code) {
+          ongoing = { code: parsed.code, name: nameMap.get(parsed.code) ?? parsed.code, venue: parsed.venue, endsAt: end };
+        }
+        break;
+      }
+    }
+  }
+  const countdown = ongoing ? (ongoing.endsAt - minsNow) * 60 - now.getSeconds() : null;
+
+  const dayData = findDay(timetable, selectedDay);
+  const slots = SLOTS.map((timeSlot, idx) => {
+    const { code, venue } = parsePeriod(dayData?.subjects[idx]);
+    const [startStr, endStr] = timeSlot.split('-');
+    const start = toMinutes(startStr);
+    const end = toMinutes(endStr);
+    const isNow = selectedDay === currentDay && !isWeekend && minsNow >= start && minsNow < end;
+    const isPast = selectedDay === currentDay && !isWeekend && minsNow >= end;
+    return { timeSlot, startStr, endStr, code, venue, name: code ? (nameMap.get(code) ?? code) : '', isNow, isPast, idx };
+  });
+
+  const record = selected && attendance
+    ? (() => {
+        const shapes = attendance.map(toAttendanceShape);
+        const match = findMatchingSubject(selected.code, shapes) ?? findMatchingSubject(selected.name, shapes);
+        return attendance.find(subject => subject.subject_code === match?.subject_code) ?? null;
+      })()
+    : null;
 
   return (
     <>
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={schedule.loading && !!schedule.value} onRefresh={schedule.refresh} colors={[UI.blue]} />}>
-        <ZipPageTitle title="Timetable" subtitle="This week · India time" loading={schedule.loading} onReload={schedule.refresh} />
-
-        <View style={styles.segments}>
-          {(['timeline', 'grid'] as const).map(mode => (
-            <TouchableOpacity key={mode} style={[styles.segBtn, viewMode === mode && styles.segActive]} onPress={() => setViewMode(mode)} accessibilityRole="button">
-              <Text style={[styles.segText, viewMode === mode && styles.segTextActive]}>{mode === 'timeline' ? 'Timeline' : 'Week grid'}</Text>
-            </TouchableOpacity>
-          ))}
+      <ScrollView
+        contentContainerStyle={[styles.content, chrome]}
+        refreshControl={<RefreshControl refreshing={schedule.loading && !!schedule.value} onRefresh={schedule.refresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}
+      >
+        {/* Header */}
+        <View style={styles.headerBlock}>
+          <Text style={styles.title}>Academic Timetable</Text>
+          <Text style={styles.subtitle}>{isWeekend ? 'Weekend — no classes' : `Today is ${currentDay}`}</Text>
         </View>
 
         <RecordNote empty={!timetable.length} loading={schedule.loading} error={schedule.error} emptyText="No timetable is available yet." onRetry={schedule.refresh} />
 
         {timetable.length ? (
           <>
-            <ClassStatus timetable={timetable} names={names} />
-
-            {viewMode === 'timeline' ? (
-              <>
-                <View style={styles.week}>
-                  {DAYS.map(day => {
-                    const active = day === activeDay;
-                    return (
-                      <TouchableOpacity key={day} style={[styles.dayChip, active && styles.dayChipActive]} onPress={() => setPickedDay(day)} accessibilityRole="button" accessibilityState={{ selected: active }}>
-                        <Text style={[styles.dayChipSmall, active && styles.dayChipTextActive]}>{day.slice(0, 2)}</Text>
-                        <Text style={[styles.dayChipMain, active && styles.dayChipTextActive]}>{day.slice(0, 3)}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                <View style={styles.sectionHead}>
-                  <Text style={styles.sectionTitle}>{activeDay}</Text>
-                  <Text style={styles.sectionSub}>{dayPeriods.length} classes</Text>
-                </View>
-
-                {dayPeriods.length ? (
-                  <View style={styles.slotsCard}>
-                    {dayPeriods.map((item, idx) => {
-                      const isNext = idx === firstUpcoming;
-                      const ongoing = isNext && nowMinutes >= item.time.start && nowMinutes < item.time.end;
-                      const isFirst = idx === 0;
-                      const isLast = idx === dayPeriods.length - 1;
-                      return (
-                        <TouchableOpacity
-                          key={`${item.slot}-${idx}`}
-                          style={styles.slot}
-                          activeOpacity={0.75}
-                          onPress={() => setSelected({ code: item.code, name: item.name, venue: item.venue, day: activeDay, slot: item.slot })}
-                        >
-                          <View style={styles.hourCol}>
-                            <Text style={[styles.hourText, isNext && styles.activeText]}>{item.time.label}</Text>
-                            <Text style={[styles.periodText, isNext && styles.activeText]}>{item.time.period}</Text>
-                          </View>
-
-                          <View style={styles.trackCol}>
-                            <View style={[styles.trackLine, isFirst && styles.trackTopHide, isLast && styles.trackBottomHide]} />
-                            <View style={[styles.dot, isNext && styles.dotActive]} />
-                          </View>
-
-                          <View style={[styles.slotBody, !isLast && styles.slotBorder]}>
-                            <View style={styles.metaRow}>
-                              <Text style={[styles.metaCode, isNext && styles.activeText]}>{item.code}</Text>
-                              {isNext ? <Text style={styles.nowBadge}>{ongoing ? 'NOW' : 'NEXT'}</Text> : null}
-                            </View>
-                            <Text style={styles.slotTitle}>{item.name}</Text>
-                            <View style={styles.venueRow}>
-                              {item.venue ? (
-                                <>
-                                  <MapPin size={13} color={UI.muted} />
-                                  <Text style={styles.venueText}>{item.venue} · </Text>
-                                </>
-                              ) : null}
-                              <Text style={styles.venueText}>Ends {item.time.endLabel}</Text>
-                            </View>
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })}
+            {/* Live Now banner */}
+            {ongoing ? (
+              <View style={styles.liveCard}>
+                <View style={styles.liveLeft}>
+                  <View style={styles.liveDot} />
+                  <View style={styles.liveText}>
+                    <Text style={styles.liveLabel}>Live Now</Text>
+                    <Text style={styles.liveTitle} numberOfLines={1}>{ongoing.name}</Text>
+                    {ongoing.venue ? (
+                      <View style={styles.venueRow}>
+                        <MapPin size={12} color="#64748B" />
+                        <Text style={styles.venueText}>{ongoing.venue}</Text>
+                      </View>
+                    ) : null}
                   </View>
-                ) : (
-                  <View style={styles.emptyCard}>
-                    <Text style={styles.emptyText}>No classes scheduled for {activeDay}.</Text>
-                  </View>
-                )}
-              </>
-            ) : (
-              <View style={styles.grid}>
-                <View style={styles.daysCol}>
-                  <View style={[styles.head, styles.dayHead]}><Text style={styles.headText}>Day</Text></View>
-                  {DAYS.map(day => <View key={day} style={[styles.day, day === today && styles.today]}><Text style={[styles.dayText, day === today && styles.todayText]}>{day.slice(0, 3)}</Text></View>)}
                 </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  <View>
-                    <View style={styles.row}>{SLOTS.map(slot => <View key={slot} style={styles.head}><Text style={styles.headText}>{slot}</Text></View>)}</View>
-                    {DAYS.map(day => {
-                      const subjects = findDay(timetable, day)?.subjects ?? [];
-                      return (
-                        <View key={day} style={styles.row}>
-                          {SLOTS.map((slot, index) => {
-                            const { code, venue } = parsePeriod(subjects[index]);
-                            const name = names.get(code) ?? '';
-                            return (
-                              <TouchableOpacity key={slot} style={[styles.cell, !code && styles.cellEmpty, day === today && styles.cellToday]} disabled={!code} onPress={() => setSelected({ code, name: name || code, venue, day, slot })}>
-                                <Text style={[styles.code, !code && styles.codeEmpty]}>{code || '-'}</Text>
-                                {name ? <Text style={styles.name} numberOfLines={2}>{name}</Text> : null}
-                                {venue ? <Text style={styles.venue} numberOfLines={1}>{venue}</Text> : null}
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </View>
-                      );
-                    })}
+                {countdown !== null ? (
+                  <View style={styles.countdownBadge}>
+                    <Text style={styles.countdownText}>{formatCountdown(countdown)}</Text>
                   </View>
-                </ScrollView>
+                ) : null}
               </View>
-            )}
-          </>
-        ) : null}
+            ) : null}
 
-        {subjectsList.length ? (
-          <>
-            <View style={styles.sectionHead}>
-              <Text style={styles.sectionTitle}>Registered subjects</Text>
-              <Text style={styles.sectionSub}>{subjectsList.length} courses</Text>
-            </View>
-            <View style={styles.slotsCard}>
-              {subjectsList.map((course, idx) => {
-                const expanded = openSubject === course.code;
-                const detail = [course.code, course.faculty, course.classrooms].filter(Boolean).join(' · ');
-                return (
-                  <View key={`${course.code}-${idx}`} style={idx < subjectsList.length - 1 && styles.slotBorder}>
-                    <TouchableOpacity style={styles.courseRow} activeOpacity={0.75} onPress={() => setOpenSubject(expanded ? null : course.code)} accessibilityRole="button" accessibilityState={{ expanded }}>
-                      <Text style={styles.courseName} numberOfLines={expanded ? 3 : 2}>{course.name}</Text>
-                      <Text style={styles.courseCredit}>{course.credit || '—'} cr</Text>
-                      <Text style={styles.coursePlus}>{expanded ? '−' : '+'}</Text>
+            {/* Day switcher strip (< Mon Tue Wed Thu Fri >) */}
+            <View style={styles.dayBar}>
+              <TouchableOpacity
+                style={[styles.chevronBtn, selectedDayIdx === 0 && styles.disabled]}
+                disabled={selectedDayIdx === 0}
+                onPress={() => setSelectedDayIdx(i => Math.max(0, i - 1))}
+                accessibilityLabel="Previous day"
+              >
+                <ChevronLeft size={16} color="#64748B" />
+              </TouchableOpacity>
+
+              <View style={styles.dayTray}>
+                {DAY_LABELS.map((label, i) => {
+                  const isToday = i === defaultDayIdx && !isWeekend;
+                  const isSelected = i === selectedDayIdx;
+                  return (
+                    <TouchableOpacity
+                      key={label}
+                      style={[styles.dayPill, isSelected && styles.dayPillActive]}
+                      activeOpacity={0.8}
+                      onPress={() => setSelectedDayIdx(i)}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: isSelected }}
+                    >
+                      <Text style={[styles.dayPillText, isSelected && styles.dayPillTextActive]}>{label}</Text>
+                      {isToday ? <View style={styles.todayDot} /> : null}
                     </TouchableOpacity>
-                    {expanded && detail ? <Text style={styles.courseDetail}>{detail}</Text> : null}
-                  </View>
+                  );
+                })}
+              </View>
+
+              <TouchableOpacity
+                style={[styles.chevronBtn, selectedDayIdx === DAYS.length - 1 && styles.disabled]}
+                disabled={selectedDayIdx === DAYS.length - 1}
+                onPress={() => setSelectedDayIdx(i => Math.min(DAYS.length - 1, i + 1))}
+                accessibilityLabel="Next day"
+              >
+                <ChevronRight size={16} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Vertical schedule cards */}
+            <View style={styles.slotList}>
+              {slots.map(({ timeSlot, startStr, endStr, code, venue, name, isNow, isPast, idx }) => {
+                const isFree = !code;
+                return (
+                  <TouchableOpacity
+                    key={idx}
+                    style={[
+                      styles.slotCard,
+                      isNow && styles.slotNow,
+                      isFree && styles.slotFree,
+                      !isFree && isPast && !isNow && styles.slotPast,
+                    ]}
+                    disabled={isFree}
+                    activeOpacity={0.78}
+                    onPress={() => code && setSelected({ code, name, venue, day: selectedDay, slot: timeSlot })}
+                  >
+                    <View style={styles.timeCol}>
+                      <Text style={[styles.timeText, isNow && styles.timeNow]}>{startStr}</Text>
+                      <View style={[styles.timeLine, isNow && styles.timeLineNow]} />
+                      <Text style={styles.timeEnd}>{endStr}</Text>
+                    </View>
+
+                    {isFree ? (
+                      <View style={styles.freeWrap}>
+                        <Text style={styles.freeText}>Free</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.infoCol}>
+                        <View style={styles.nameRow}>
+                          <Text style={[styles.subjectName, isPast && !isNow && styles.subjectPast]}>{name}</Text>
+                          {isNow ? (
+                            <View style={styles.nowPill}>
+                              <Text style={styles.nowPillText}>NOW</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <View style={styles.metaRow}>
+                          <Text style={styles.codeText}>{code}</Text>
+                          {venue ? (
+                            <View style={styles.venueRow}>
+                              <MapPin size={12} color="#64748B" />
+                              <Text style={styles.venueText}>{venue}</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      </View>
+                    )}
+                  </TouchableOpacity>
                 );
               })}
             </View>
@@ -223,66 +239,51 @@ export function TimetableScreen() {
 }
 
 const styles = createStyles({
-  content: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28, gap: 14 },
-  segments: { flexDirection: 'row', backgroundColor: UI.bgTint, padding: 4, borderRadius: 16, gap: 4 },
-  segBtn: { flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: 'center' },
-  segActive: { backgroundColor: UI.surface, shadowColor: '#113579', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
-  segText: { fontSize: 13, fontWeight: '600', color: '#54678B' },
-  segTextActive: { color: UI.blue, fontWeight: '700' },
-  week: { flexDirection: 'row', backgroundColor: UI.bgTint, padding: 4, borderRadius: 16, gap: 4 },
-  dayChip: { flex: 1, paddingVertical: 10, borderRadius: 13, alignItems: 'center', gap: 2 },
-  dayChipActive: { backgroundColor: UI.blue },
-  dayChipSmall: { fontSize: 10, fontWeight: '600', color: '#54678B' },
-  dayChipMain: { fontSize: 13, fontWeight: '800', color: '#54678B' },
-  dayChipTextActive: { color: '#FFFFFF' },
-  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 },
-  sectionTitle: { fontSize: 19, fontWeight: '800', color: UI.ink, letterSpacing: -0.4 },
-  sectionSub: { fontSize: 12, fontWeight: '600', color: UI.muted },
-  slotsCard: { backgroundColor: UI.surface, borderRadius: 19, borderWidth: 1, borderColor: UI.border, paddingHorizontal: 16, shadowColor: '#193E73', shadowOpacity: 0.04, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
-  slot: { flexDirection: 'row', gap: 12 },
-  hourCol: { width: 48, paddingTop: 17, alignItems: 'flex-end' },
-  hourText: { fontSize: 14, fontWeight: '700', color: UI.ink },
-  periodText: { fontSize: 10, fontWeight: '600', color: UI.muted },
-  activeText: { color: UI.blue },
-  trackCol: { width: 14, alignItems: 'center', position: 'relative' },
-  trackLine: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: UI.border },
-  trackTopHide: { top: 24 },
-  trackBottomHide: { bottom: '68%' },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#C2D0E6', marginTop: 21, borderWidth: 2, borderColor: '#FFFFFF' },
-  dotActive: { width: 12, height: 12, borderRadius: 6, backgroundColor: UI.blue, marginTop: 20, borderWidth: 3, borderColor: '#E2ECFF' },
-  slotBody: { flex: 1, paddingVertical: 15, gap: 4 },
-  slotBorder: { borderBottomWidth: 1, borderBottomColor: UI.border },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  metaCode: { fontSize: 11, fontWeight: '700', color: UI.muted, letterSpacing: 0.2 },
-  nowBadge: { fontSize: 9, fontWeight: '800', color: UI.blue, backgroundColor: UI.bgSoft, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden', letterSpacing: 0.8 },
-  slotTitle: { fontSize: 14, fontWeight: '700', color: UI.ink },
-  venueRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
-  venueText: { fontSize: 12, color: UI.muted, fontWeight: '500' },
-  emptyCard: { backgroundColor: UI.surface, borderRadius: 19, borderWidth: 1, borderColor: UI.border, padding: 22, alignItems: 'center' },
-  emptyText: { fontSize: 13, fontWeight: '600', color: UI.muted },
-  grid: { flexDirection: 'row', borderRadius: 19, overflow: 'hidden', borderWidth: 1, borderColor: UI.borderStrong, backgroundColor: UI.surface },
-  daysCol: { width: 48 },
-  row: { flexDirection: 'row' },
-  head: { height: 32, width: 104, justifyContent: 'center', alignItems: 'center', backgroundColor: UI.navyDark },
-  dayHead: { width: 48 },
-  headText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
-  day: { height: 78, justifyContent: 'center', alignItems: 'center', borderBottomWidth: 1, borderColor: UI.border, backgroundColor: UI.surface },
-  today: { backgroundColor: UI.blue },
-  dayText: { fontSize: 11, fontWeight: '800', color: UI.ink },
-  todayText: { color: '#FFFFFF' },
-  cell: { width: 104, height: 78, padding: 7, borderRightWidth: 1, borderBottomWidth: 1, borderColor: UI.border, backgroundColor: UI.surface },
-  cellEmpty: { backgroundColor: UI.surfaceAlt },
-  cellToday: { backgroundColor: UI.surfaceMuted },
-  code: { fontSize: 10, fontWeight: '800', color: UI.blue },
-  codeEmpty: { color: UI.subtle },
-  name: { fontSize: 9, color: UI.ink, marginTop: 2, fontWeight: '600', lineHeight: 12 },
-  venue: { fontSize: 9, fontWeight: '700', color: UI.blue, marginTop: 'auto', backgroundColor: UI.bgSoft, paddingVertical: 2, textAlign: 'center', borderRadius: 6, overflow: 'hidden' },
-  courseRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 15 },
-  courseName: { flex: 1, fontSize: 14, fontWeight: '600', color: UI.ink },
-  courseCredit: { fontSize: 12, fontWeight: '800', color: UI.blue },
-  coursePlus: { fontSize: 17, fontWeight: '600', color: UI.blue, width: 16, textAlign: 'center' },
-  courseDetail: { fontSize: 12, fontWeight: '500', color: UI.muted, paddingBottom: 14, lineHeight: 18 },
+  content: { paddingHorizontal: 16, gap: 14 },
+  headerBlock: { gap: 2 },
+  title: { fontSize: 23, fontWeight: '700', color: '#0F172A', letterSpacing: -0.5 },
+  subtitle: { fontSize: 12, color: '#64748B', fontWeight: '400' },
+  liveCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)', backgroundColor: 'rgba(16,185,129,0.10)', paddingHorizontal: 14, paddingVertical: 12 },
+  liveLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#10B981' },
+  liveText: { flex: 1, minWidth: 0 },
+  liveLabel: { fontSize: 11, fontWeight: '600', color: '#059669' },
+  liveTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  countdownBadge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(16,185,129,0.15)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.28)' },
+  countdownText: { fontSize: 12, fontFamily: 'monospace', fontWeight: '700', color: '#059669' },
+  dayBar: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chevronBtn: { padding: 6, borderRadius: 10 },
+  disabled: { opacity: 0.3 },
+  dayTray: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(15,23,42,0.05)', padding: 4, borderRadius: 16 },
+  dayPill: { flex: 1, paddingVertical: 7, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  dayPillActive: { backgroundColor: '#FFFFFF', shadowColor: '#0F172A', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  dayPillText: { fontSize: 12, fontWeight: '600', color: '#64748B' },
+  dayPillTextActive: { color: '#0F172A', fontWeight: '700' },
+  todayDot: { position: 'absolute', bottom: 3, width: 4, height: 4, borderRadius: 2, backgroundColor: '#2563EB' },
+  slotList: { gap: 8 },
+  slotCard: { flexDirection: 'row', alignItems: 'stretch', gap: 12, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
+  slotNow: { backgroundColor: 'rgba(16,185,129,0.10)', borderColor: 'rgba(16,185,129,0.4)' },
+  slotFree: { backgroundColor: 'rgba(15,23,42,0.03)', borderColor: 'transparent', opacity: 0.55 },
+  slotPast: { backgroundColor: 'rgba(15,23,42,0.03)', borderColor: 'transparent', opacity: 0.58 },
+  timeCol: { width: 54, alignItems: 'center', justifyContent: 'flex-start', paddingTop: 2 },
+  timeText: { fontSize: 10.5, fontWeight: '600', color: '#64748B' },
+  timeNow: { color: '#059669' },
+  timeLine: { width: 1, flex: 1, minHeight: 16, backgroundColor: '#E2E8F0', marginVertical: 4 },
+  timeLineNow: { backgroundColor: 'rgba(16,185,129,0.5)' },
+  timeEnd: { fontSize: 10, color: '#94A3B8' },
+  freeWrap: { flex: 1, justifyContent: 'center' },
+  freeText: { fontSize: 12, fontStyle: 'italic', color: '#94A3B8' },
+  infoCol: { flex: 1, justifyContent: 'center', gap: 4, minWidth: 0 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  subjectName: { fontSize: 13.5, fontWeight: '700', color: '#0F172A', lineHeight: 19, flexShrink: 1 },
+  subjectPast: { color: '#64748B' },
+  nowPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(16,185,129,0.2)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)' },
+  nowPillText: { fontSize: 9.5, fontWeight: '700', color: '#059669' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
+  codeText: { fontSize: 11.5, fontFamily: 'monospace', color: '#64748B' },
+  venueRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  venueText: { fontSize: 11.5, color: '#64748B' },
   sheet: { padding: 20, gap: 10 },
-  sheetTitle: { fontSize: 16, fontWeight: '800', color: UI.ink },
-  sheetMeta: { fontSize: 12, fontWeight: '600', color: UI.muted }
+  sheetTitle: { fontSize: 16, fontWeight: '700', color: UI.ink },
+  sheetMeta: { fontSize: 12, fontWeight: '500', color: UI.muted },
 });
