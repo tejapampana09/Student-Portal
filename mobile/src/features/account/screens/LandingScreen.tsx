@@ -7,7 +7,6 @@ import { CampusArt } from '@/shared/ui/CampusArt';
 import { Text } from '@/shared/ui/Text';
 import { ArrowRight, Calculator, Calendar, CalendarCheck, Clock } from '@/shared/ui/icons';
 import { UI } from '@/shared/ui/theme';
-import { getPreferences } from '@/storage/preferences';
 
 const portalLogo = require('@/assets/images/portal-logo.png');
 
@@ -46,7 +45,7 @@ export function LandingScreen() {
             </View>
           </View>
         ))}
-        <TouchableOpacity style={styles.button} onPress={() => router.push(getPreferences().navigationChosen ? '/login' : '/navigation')} accessibilityRole="button">
+        <TouchableOpacity style={styles.button} onPress={() => router.push('/login')} accessibilityRole="button">
           <Text style={styles.buttonText}>Get started</Text>
           <ArrowRight size={20} color="#FFF" />
         </TouchableOpacity>

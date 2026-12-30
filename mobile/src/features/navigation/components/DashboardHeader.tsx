@@ -99,7 +99,7 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
   return (
     <View style={styles.outer} pointerEvents="box-none">
       <BlurView
-        intensity={Platform.OS === 'android' ? 42 : 70}
+        intensity={Platform.OS === 'android' ? 100 : 85}
         tint="light"
         blurReductionFactor={4}
         blurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
@@ -123,7 +123,7 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
             <View style={styles.actions}>
               <TouchableOpacity style={styles.round} onPress={refreshAll} disabled={renewing} hitSlop={6} accessibilityRole="button" accessibilityLabel="Refresh records">
                 <Animated.View style={{ transform: [{ rotate }] }}>
-                  <RefreshCw size={15} color="#475569" strokeWidth={2} />
+                  <RefreshCw size={15} color="#334155" strokeWidth={2} />
                 </Animated.View>
               </TouchableOpacity>
 
@@ -159,9 +159,9 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
 }
 
 const styles = createStyles({
-  outer: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 40, shadowColor: '#0F172A', shadowOpacity: 0.05, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
-  blur: { borderBottomWidth: 1, borderBottomColor: 'rgba(15,23,42,0.06)', overflow: 'hidden', backgroundColor: 'rgba(248,250,252,0.45)' },
-  scrim: { backgroundColor: 'rgba(248,250,252,0.52)', paddingHorizontal: 16 },
+  outer: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 40 },
+  blur: { borderBottomWidth: 1, borderBottomColor: 'rgba(15,23,42,0.08)', overflow: 'hidden', backgroundColor: 'transparent' },
+  scrim: { backgroundColor: Platform.OS === 'android' ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.45)', paddingHorizontal: 16 },
   bar: { height: TOP_BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   logo: { width: 29, height: 29 },
@@ -170,10 +170,10 @@ const styles = createStyles({
   brandAccent: { fontSize: 14.5, fontWeight: '800', color: '#2563EB' },
   brandSub: { fontSize: 9, fontWeight: '500', color: '#64748B', letterSpacing: 0.2, lineHeight: 11 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  round: { width: 34, height: 34, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.68)', borderWidth: 1, borderColor: 'rgba(15,23,42,0.07)', alignItems: 'center', justifyContent: 'center' },
-  avatarRing: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: 'rgba(16,185,129,0.28)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  round: { width: 34, height: 34, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.92)', borderWidth: 1, borderColor: 'rgba(15,23,42,0.08)', alignItems: 'center', justifyContent: 'center' },
+  avatarRing: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: 'rgba(16,185,129,0.38)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   avatarImg: { width: '100%', height: '100%' },
-  avatarFill: { width: '100%', height: '100%', backgroundColor: 'rgba(16,185,129,0.14)', alignItems: 'center', justifyContent: 'center' },
+  avatarFill: { width: '100%', height: '100%', backgroundColor: '#ECFDF5', alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#047857', fontSize: 11.5, fontWeight: '700' },
   syncText: { fontSize: 11, fontWeight: '600', color: '#2563EB', paddingBottom: 6, marginTop: -2 },
   connectedText: { fontSize: 11, fontWeight: '600', color: '#059669', paddingBottom: 6, marginTop: -2 },

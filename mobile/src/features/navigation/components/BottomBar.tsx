@@ -10,7 +10,7 @@ import { TAB_ICONS } from '../lib/tabIcons';
 import type { NavigationProps } from '../types';
 import { MoreFeaturesSheet } from './MoreFeaturesSheet';
 
-const PRIMARY_SET = new Set<TabName>(['home', 'attendance', 'hourly', 'history', 'submit-code', 'timetable']);
+const PRIMARY_SET = new Set<TabName>(['home', 'submit-code', 'attendance', 'hourly', 'history']);
 
 export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProps) {
   const insets = useSafeAreaInsets();
@@ -35,7 +35,7 @@ export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProp
     <>
       <View style={[styles.anchor, { bottom: Math.max(insets.bottom, 12) }]} pointerEvents="box-none">
         <BlurView
-          intensity={Platform.OS === 'android' ? 48 : 75}
+          intensity={Platform.OS === 'android' ? 100 : 85}
           tint="light"
           blurReductionFactor={4}
           blurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
@@ -46,6 +46,7 @@ export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProp
             {tabs.map(({ name, label }) => {
               const Icon = TAB_ICONS[name];
               const selected = name === effectiveActive && !moreOpen;
+              const isCapture = name === 'submit-code';
               return (
                 <TouchableOpacity
                   key={name}
@@ -56,8 +57,16 @@ export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProp
                   accessibilityState={{ selected }}
                 >
                   <View style={styles.iconWrap}>
-                    {selected ? <View style={styles.iconActiveBg} /> : null}
-                    <Icon size={17} color={selected ? '#FFFFFF' : '#475569'} strokeWidth={selected ? 2.2 : 1.8} />
+                    {selected ? (
+                      <View style={styles.iconActiveBg} />
+                    ) : isCapture ? (
+                      <View style={styles.captureIdleBg} />
+                    ) : null}
+                    <Icon
+                      size={isCapture ? 18 : 17}
+                      color={selected ? '#FFFFFF' : isCapture ? '#2563EB' : '#475569'}
+                      strokeWidth={selected || isCapture ? 2.1 : 1.8}
+                    />
                   </View>
                   <Text style={[styles.label, selected && styles.labelActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                     {label}
@@ -92,11 +101,12 @@ export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProp
 
 const styles = createStyles({
   anchor: { position: 'absolute', left: 14, right: 14, zIndex: 40 },
-  pill: { borderRadius: 999, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)', backgroundColor: 'rgba(255,255,255,0.4)', shadowColor: '#0F172A', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 10 },
-  scrim: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', backgroundColor: 'rgba(255,255,255,0.62)', paddingVertical: 7, paddingHorizontal: 8 },
+  pill: { borderRadius: 999, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(15,23,42,0.08)', backgroundColor: 'transparent', shadowColor: '#0F172A', shadowOpacity: 0.1, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+  scrim: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', backgroundColor: Platform.OS === 'android' ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.45)', paddingVertical: 7, paddingHorizontal: 8 },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
   iconWrap: { width: 34, height: 34, borderRadius: 17, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   iconActiveBg: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 17, backgroundColor: '#2563EB' },
+  captureIdleBg: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 17, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' },
   label: { fontSize: 9.5, fontWeight: '500', color: '#64748B' },
   labelActive: { color: '#2563EB', fontWeight: '700' },
 });

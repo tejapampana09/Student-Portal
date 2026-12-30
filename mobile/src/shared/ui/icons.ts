@@ -57,5 +57,6 @@ export { default as Square } from 'lucide-react-native/icons/square';
 export { default as SquareCheck } from 'lucide-react-native/icons/square-check';
 export { default as Trash2 } from 'lucide-react-native/icons/trash-2';
 export { default as User } from 'lucide-react-native/icons/user';
+export { default as Users } from 'lucide-react-native/icons/users';
 export { default as X } from 'lucide-react-native/icons/x';
 export type { LucideIcon } from 'lucide-react-native';

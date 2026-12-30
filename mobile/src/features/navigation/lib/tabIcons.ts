@@ -1,11 +1,11 @@
 import type { TabName } from '@/shared/config/tabs';
-import { Archive, BookOpen, Calculator, CalendarCheck, CalendarDays, CalendarRange, ChartColumn, ClipboardList, Clock, GraduationCap, History, Home, Info, MessageSquareText, QrCode, Settings, User, type LucideIcon } from '@/shared/ui/icons';
+import { Archive, BookOpen, Calculator, CalendarCheck, CalendarDays, CalendarRange, ChartColumn, ClipboardList, Clock, Fingerprint, GraduationCap, History, Home, Info, MessageSquareText, Settings, User, type LucideIcon } from '@/shared/ui/icons';
 
 export const TAB_ICONS: Record<TabName, LucideIcon> = {
   'home': Home,
   'attendance': CalendarCheck,
   'timetable': CalendarDays,
-  'submit-code': QrCode,
+  'submit-code': Fingerprint,
   'hourly': Clock,
   'marks': ClipboardList,
   'past-internals': Archive,

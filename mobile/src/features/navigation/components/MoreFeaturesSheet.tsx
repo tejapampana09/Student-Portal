@@ -5,8 +5,7 @@ import { createStyles } from '@/shared/lib/scale';
 import { Text } from '@/shared/ui/Text';
 import {
   Award,
-  BookOpen,
-  CalendarDays,
+  Calendar,
   ChevronRight,
   MessageSquareText,
   MoreHorizontal,
@@ -27,10 +26,9 @@ interface MoreFeaturesSheetProps {
 const EXAM_TABS = new Set<TabName>(['marks', 'past-internals', 'semester-results']);
 
 const MENU_ITEMS: { name: TabName; label: string; Icon: typeof Award; isExams?: boolean }[] = [
+  { name: 'timetable', label: 'Timetable', Icon: Calendar },
   { name: 'marks', label: 'Exams', Icon: Award, isExams: true },
   { name: 'cgpa', label: 'CGPA Calculator', Icon: TrendingUp },
-  { name: 'calendar', label: 'Academic Calendar', Icon: CalendarDays },
-  { name: 'subjects', label: 'Registered Subjects', Icon: BookOpen },
   { name: 'feedback', label: 'Feedback', Icon: MessageSquareText },
 ];
 
@@ -56,7 +54,7 @@ export function MoreFeaturesSheet({ visible, active, onClose, onSelect }: MoreFe
               </View>
               <View style={styles.headerText}>
                 <Text style={styles.title}>More Features</Text>
-                <Text style={styles.subtitle}>Exams, CGPA, Calendar & Tools</Text>
+                <Text style={styles.subtitle}>Timetable, Exams, CGPA & Tools</Text>
               </View>
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">

@@ -15,7 +15,7 @@ import { DashboardHeader } from '../components/DashboardHeader';
 import { SideBar } from '../components/SideBar';
 import { TopBar } from '../components/TopBar';
 
-const PRIMARY_TABS: TabName[] = ['home', 'attendance', 'submit-code', 'timetable'];
+const PRIMARY_TABS: TabName[] = ['home', 'submit-code', 'attendance'];
 
 export function DashboardLayout() {
   const router = useRouter();
