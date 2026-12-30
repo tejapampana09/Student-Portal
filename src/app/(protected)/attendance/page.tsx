@@ -31,12 +31,6 @@ interface AttendanceDetailItem {
   status: string;
 }
 
-const SORT_OPTIONS: { value: SortOption; label: string; icon: React.ReactNode }[] = [
-  { value: "default",    label: "Default",    icon: <ArrowUpDown size={13} /> },
-  { value: "ascending",  label: "Ascending",  icon: <ArrowUp size={13} /> },
-  { value: "descending", label: "Descending", icon: <ArrowDown size={13} /> },
-];
-
 const sortSubjects = (subjects: AttendanceShape[], sort: SortOption): AttendanceShape[] => {
   if (sort === "ascending")  return [...subjects].sort((a, b) => a.percentage - b.percentage);
   if (sort === "descending") return [...subjects].sort((a, b) => b.percentage - a.percentage);

@@ -1,7 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import calendarData from "@/static/academic_calendar.json";
-import { Calendar } from "lucide-react";
 
 interface CalendarEvent {
   id: number;

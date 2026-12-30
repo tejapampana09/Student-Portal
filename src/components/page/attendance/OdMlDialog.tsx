@@ -1,5 +1,5 @@
 "use client";
-import { Info, Sparkles, Award, CalendarCheck } from "lucide-react";
+import { Info, Award, CalendarCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Subject } from "./AttendanceCard";
 import { Dialog, DialogContent, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Mail, RefreshCw, ExternalLink, Unlink, Sparkles, CheckCircle2, Inbox, X } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Mail, RefreshCw, ExternalLink, Unlink, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/utils/useToast";
 import API from "@/lib/api/axiosClient";

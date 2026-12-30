@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import { Mic, MicOff, Volume2, Sparkles, CheckCircle2, AlertCircle, X, Apple, ExternalLink, Copy, Check, Radio } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { useState, useEffect, useRef } from "react";
+import { Mic, Sparkles, X, Apple, Copy, Check } from "lucide-react";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/utils/useToast";
 import API from "@/lib/api/axiosClient";
 import { useStudentData } from "@/context/StudentContext";

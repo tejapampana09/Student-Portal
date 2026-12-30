@@ -1,26 +1,20 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import {
   GraduationCap,
   BookOpen,
-  Clock,
   ExternalLink,
   Sparkles,
-  CheckCircle2,
   RefreshCw,
   ShieldCheck,
   Zap,
   Unlink,
-  Check,
   Megaphone,
   BookCheck,
-  FolderOpen,
-  Award,
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/utils/useToast";
 import { useSearchParams } from "next/navigation";

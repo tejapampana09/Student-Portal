@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Sparkles, X, Send, Bot, User, Trash2, Mic, MicOff, Compass, BookOpen, Calendar, HelpCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/utils/useToast";

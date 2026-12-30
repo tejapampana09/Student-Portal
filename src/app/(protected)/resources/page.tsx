@@ -1,7 +1,7 @@
 "use client";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/utils/useMobile";
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import API from "@/lib/api/axiosClient";
 import { Download, FileText, ChevronDown, ChevronUp } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";

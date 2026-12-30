@@ -11,7 +11,6 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import ErrorBoundary from "@/components/utils/ErrorBoundary";
 import { StudentDataProvider } from "@/context/StudentContext";
 import ProgressBar from "@/components/client/utils/PageProgress";
-import SplashScreen from "@/components/client/loading/SplashScreen";
 import { LocalStorageProvider } from "@/context/LocalStorageContext";
 import GoogleAnalytics from "@/components/client/analytics/GoogleAnalytics";
 import AuroraBackground from "@/components/ui/AuroraBackground";

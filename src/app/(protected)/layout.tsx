@@ -6,7 +6,6 @@ import { useStudentData } from "@/context/StudentContext";
 import { useLocalStorageContext } from "@/context/LocalStorageContext";
 import DashboardLayout from "@/components/layouts/DashboardLayout";
 import FetchClient from "@/components/client/loading/FetchLoading";
-import SplashScreen from "@/components/client/loading/SplashScreen";
 import StudentAiAssistant from "@/components/ai/StudentAiAssistant";
 
 function ProtectedDashboardLayoutContent({ children }: { children: React.ReactNode }) {

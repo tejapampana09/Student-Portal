@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { MessageSquare, Bell, Send, CheckCircle2, AlertTriangle, ShieldCheck, Sparkles, Smartphone } from "lucide-react";
+import { useState, useEffect } from "react";
+import { MessageSquare, Bell, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";

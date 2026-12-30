@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { useToast } from "@/hooks/utils/useToast";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Check, X, Loader2, Fingerprint, Users, RefreshCw, Zap, ShieldAlert, CheckCircle2, Mic } from "lucide-react";
+import { Loader2, Fingerprint, Users, RefreshCw, Zap, CheckCircle2, Mic } from "lucide-react";
 import API from "@/lib/api/axiosClient";
 import SessionCard from "@/components/utils/SessionCard";
 import { useSessionValidator } from "@/hooks/auth/useSessionValidator";

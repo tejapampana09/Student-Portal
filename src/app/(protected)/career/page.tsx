@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { CodingStreakCard } from "@/components/page/career/CodingStreakCard";
 import { StriverA2ZPracticeCard } from "@/components/page/career/StriverA2ZPracticeCard";
 import { PlacementEligibilityCard } from "@/components/page/career/PlacementEligibilityCard";

@@ -1,5 +1,4 @@
 "use client";
-import React from "react";
 import { useStudentData } from "@/context/StudentContext";
 import { User, MapPin, Sparkles, ExternalLink, Building } from "lucide-react";
 

@@ -13,7 +13,7 @@ import { isValidComment } from "@/validators/srmapi/feedback";
 import { useSessionValidator } from "@/hooks/auth/useSessionValidator";
 import FeedbackInfoDialog from "@/components/page/feedback/InfoDialog";
 import { useLocalStorageContext } from "@/context/LocalStorageContext";
-import { RefreshCw, Info, BookOpen, ChevronDown, ChevronUp, Sparkles, CheckCircle2, MessageSquare, Loader2 } from "lucide-react";
+import { RefreshCw, Info, Sparkles, CheckCircle2, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 
 interface Subject {

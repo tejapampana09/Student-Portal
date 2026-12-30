@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from "react";
-import { Calendar, Download, ExternalLink, Check, Bell, ShieldCheck, Sparkles, Smartphone, CheckCircle2, Globe } from "lucide-react";
+import { Calendar, Download, ExternalLink, CheckCircle2, Globe } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/utils/useToast";
