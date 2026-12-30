@@ -249,7 +249,7 @@ export function HomeScreen() {
       )}
 
       {attendance.savedAt ? (
-        <Text style={styles.fine}>Attendance updated {describeAge(attendance.savedAt)}</Text>
+        <Text style={styles.fine}>Attendance · {describeAge(attendance.savedAt)}</Text>
       ) : null}
     </ScrollView>
   );

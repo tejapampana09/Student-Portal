@@ -37,7 +37,7 @@ export function SemesterResultsScreen() {
         <View style={styles.headerBlock}>
           <Text style={styles.title}>Exams</Text>
           <Text style={styles.subtitle}>
-            {value?.cgpa ? `Semester results · CGPA ${value.cgpa}` : savedAt ? `Semester results · updated ${describeAge(savedAt)}` : 'Semester results'}
+            {value?.cgpa ? `Semester results · CGPA ${value.cgpa}` : savedAt ? `Semester results · ${describeAge(savedAt)}` : 'Semester results'}
           </Text>
         </View>
         <TouchableOpacity style={styles.reloadBtn} onPress={refresh} disabled={loading} hitSlop={8} accessibilityRole="button" accessibilityLabel="Reload results">

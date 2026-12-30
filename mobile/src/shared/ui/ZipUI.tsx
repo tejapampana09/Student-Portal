@@ -29,7 +29,7 @@ export function ZipPageTitle({
   onReload?: () => void;
   extra?: ReactNode;
 }) {
-  const detail = subtitle ?? (savedAt ? `Updated ${describeAge(savedAt)}` : '');
+  const detail = subtitle ?? (savedAt ? describeAge(savedAt) : '');
   return (
     <View style={styles.titleRow}>
       <View style={styles.titleWrap}>

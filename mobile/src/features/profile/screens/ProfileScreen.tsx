@@ -41,7 +41,7 @@ export function ProfileScreen() {
       <View style={styles.headerRow}>
         <View style={styles.headerBlock}>
           <Text style={styles.title}>Student Profile</Text>
-          <Text style={styles.subtitle}>{savedAt ? `Updated ${describeAge(savedAt)}` : 'Personal details & registered courses'}</Text>
+          <Text style={styles.subtitle}>{savedAt ? describeAge(savedAt) : 'Personal details & registered courses'}</Text>
         </View>
         <TouchableOpacity style={styles.reloadBtn} onPress={refresh} disabled={loading || schedule.loading} hitSlop={8} accessibilityRole="button" accessibilityLabel="Reload profile">
           {loading || schedule.loading ? <ActivityIndicator size="small" color={UI.blue} /> : <RotateCw size={15} color="#0F172A" />}

@@ -38,7 +38,7 @@ export function CgpaScreen() {
           <View style={styles.headerBlock}>
             <Text style={styles.title}>Exams</Text>
             <Text style={styles.subtitle}>
-              {semesterLabel ? `CGPA Calculator · Sem ${semesterLabel}` : savedAt ? `CGPA Calculator · updated ${describeAge(savedAt)}` : 'CGPA Calculator'}
+              {semesterLabel ? `CGPA Calculator · Sem ${semesterLabel}` : savedAt ? `CGPA Calculator · ${describeAge(savedAt)}` : 'CGPA Calculator'}
             </Text>
           </View>
           <TouchableOpacity style={styles.reloadBtn} onPress={refresh} disabled={loading} hitSlop={8} accessibilityRole="button" accessibilityLabel="Reload CGPA data">

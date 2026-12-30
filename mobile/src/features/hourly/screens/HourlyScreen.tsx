@@ -40,7 +40,7 @@ export function HourlyScreen() {
       <View style={styles.headerRow}>
         <View style={styles.headerBlock}>
           <Text style={styles.title}>Hourly Attendance</Text>
-          <Text style={styles.subtitle}>{savedAt ? `Period-by-period · updated ${describeAge(savedAt)}` : 'Period-by-period report'}</Text>
+          <Text style={styles.subtitle}>{savedAt ? `Period-by-period · ${describeAge(savedAt)}` : 'Period-by-period report'}</Text>
         </View>
         <TouchableOpacity style={styles.reloadBtn} onPress={refresh} disabled={loading} hitSlop={8} accessibilityRole="button" accessibilityLabel="Reload hourly attendance">
           {loading ? <ActivityIndicator size="small" color={UI.blue} /> : <RotateCw size={15} color="#0F172A" />}
