@@ -33,8 +33,17 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [renewing, setRenewing] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [blurReady, setBlurReady] = useState(Platform.OS !== 'android');
   const [spin] = useState(() => new Animated.Value(0));
   const [markPulse] = useState(() => new Animated.Value(1));
+
+  // Workaround for expo-blur 58.x Android bug: ExpoBlurView.setBlurTargetId never calls
+  // applyCurrentBlurSettings(), so blur stays disabled if blurMethod arrived before blurTargetId.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const timer = setTimeout(() => setBlurReady(true), 60);
+    return () => clearTimeout(timer);
+  }, []);
 
   const syncing = renewing || attendance.loading || schedule.loading || results.loading || profile.loading;
 
@@ -99,16 +108,16 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
 
   return (
     <View style={styles.outer} pointerEvents="box-none">
-      {/* Frosted #F8FAFC top veil (~0.94): merges seamlessly at y=0 and prevents scrolled text bleed */}
+      {/* Unified edge-to-edge frosted glass top bar (status bar + nav share the exact same veil & real blur) */}
       <BlurView
-        intensity={Platform.OS === 'android' ? 100 : 85}
-        tint="light"
+        intensity={Platform.OS === 'android' ? (blurReady ? 100 : 99) : 80}
+        tint={Platform.OS === 'android' ? 'default' : 'light'}
         blurReductionFactor={4}
-        blurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
+        blurMethod={Platform.OS === 'android' ? (blurReady ? 'dimezisBlurView' : 'none') : undefined}
         blurTarget={blurTarget}
-        style={[styles.blur, { paddingTop: insets.top }]}
+        style={styles.blur}
       >
-        <View style={styles.scrim}>
+        <View style={[styles.scrim, { paddingTop: insets.top }]}>
           <View style={styles.bar}>
             <TouchableOpacity style={styles.brand} activeOpacity={0.75} onPress={() => router.navigate('/home')} accessibilityRole="button" accessibilityLabel="Go to Home">
               <Animated.View style={{ opacity: markPulse }}>
@@ -157,7 +166,7 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
         <Svg width="100%" height="100%" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="headerFeather" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#F8FAFC" stopOpacity="0.92" />
+              <Stop offset="0" stopColor="#F8FAFC" stopOpacity="0.82" />
               <Stop offset="1" stopColor="#F8FAFC" stopOpacity="0" />
             </LinearGradient>
           </Defs>
@@ -173,8 +182,8 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
 const styles = createStyles({
   outer: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 40 },
   blur: { borderBottomWidth: 0, overflow: 'hidden', backgroundColor: 'transparent' },
-  scrim: { backgroundColor: Platform.OS === 'android' ? 'rgba(248,250,252,0.72)' : 'rgba(248,250,252,0.68)', paddingHorizontal: 16 },
-  feather: { height: 14, width: '100%' },
+  scrim: { backgroundColor: Platform.OS === 'android' ? 'rgba(248,250,252,0.68)' : 'rgba(248,250,252,0.62)', paddingHorizontal: 16 },
+  feather: { height: 18, width: '100%' },
   bar: { height: TOP_BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   logo: { width: 29, height: 29 },

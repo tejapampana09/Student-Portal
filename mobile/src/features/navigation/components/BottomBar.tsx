@@ -34,11 +34,30 @@ export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProp
   const insets = useSafeAreaInsets();
   const [typing, setTyping] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [blurReady, setBlurReady] = useState(Platform.OS !== 'android');
 
   useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
-    const hidden = Keyboard.addListener('keyboardDidHide', () => setTyping(false));
+    if (Platform.OS !== 'android') return;
+    const timer = setTimeout(() => setBlurReady(true), 60);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      if (timer) clearTimeout(timer);
+      setTyping(true);
+      if (Platform.OS === 'android') setBlurReady(false);
+    });
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
+      setTyping(false);
+      if (Platform.OS === 'android') {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => setBlurReady(true), 60);
+      }
+    });
     return () => {
+      if (timer) clearTimeout(timer);
       shown.remove();
       hidden.remove();
     };
@@ -53,10 +72,10 @@ export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProp
     <>
       <View style={[styles.anchor, { bottom: Math.max(insets.bottom, 14) }]} pointerEvents="box-none">
         <BlurView
-          intensity={Platform.OS === 'android' ? 100 : 85}
-          tint="light"
+          intensity={Platform.OS === 'android' ? (blurReady ? 100 : 99) : 80}
+          tint={Platform.OS === 'android' ? 'default' : 'light'}
           blurReductionFactor={4}
-          blurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
+          blurMethod={Platform.OS === 'android' ? (blurReady ? 'dimezisBlurView' : 'none') : undefined}
           blurTarget={blurTarget}
           style={styles.pill}
         >
