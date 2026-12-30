@@ -3,6 +3,7 @@ import { Animated, Easing, Image, Platform, TouchableOpacity, View } from 'react
 import { BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { PasswordDialog } from '@/features/account';
 import { session } from '@/portal/client';
 import { toPortalError } from '@/portal/http/errors';
@@ -98,9 +99,10 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
 
   return (
     <View style={styles.outer} pointerEvents="box-none">
+      {/* Exact web glass recipe: blur(24px) + bg-white/70 blended cleanly to #F8FAFC with zero hard border */}
       <BlurView
-        intensity={Platform.OS === 'android' ? 100 : 85}
-        tint="light"
+        intensity={Platform.OS === 'android' ? 100 : 80}
+        tint="default"
         blurReductionFactor={4}
         blurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
         blurTarget={blurTarget}
@@ -153,6 +155,19 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
         </View>
       </BlurView>
 
+      {/* Soft seamless feather so scrolled content dissolves cleanly into the top bar with no visible line */}
+      <View style={styles.feather} pointerEvents="none">
+        <Svg width="100%" height="100%" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id="headerFeather" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#F8FAFC" stopOpacity="0.6" />
+              <Stop offset="1" stopColor="#F8FAFC" stopOpacity="0" />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#headerFeather)" />
+        </Svg>
+      </View>
+
       <PasswordDialog account={account ?? ''} visible={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </View>
   );
@@ -160,8 +175,9 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
 
 const styles = createStyles({
   outer: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 40 },
-  blur: { borderBottomWidth: 1, borderBottomColor: 'rgba(15,23,42,0.08)', overflow: 'hidden', backgroundColor: 'transparent' },
-  scrim: { backgroundColor: Platform.OS === 'android' ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.45)', paddingHorizontal: 16 },
+  blur: { borderBottomWidth: 0, overflow: 'hidden', backgroundColor: 'transparent' },
+  scrim: { backgroundColor: Platform.OS === 'android' ? 'rgba(248,250,252,0.46)' : 'rgba(248,250,252,0.55)', paddingHorizontal: 16 },
+  feather: { height: 10, width: '100%' },
   bar: { height: TOP_BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   logo: { width: 29, height: 29 },
