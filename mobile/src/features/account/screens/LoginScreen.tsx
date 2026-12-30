@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -6,7 +6,6 @@ import {
   Easing,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -17,7 +16,7 @@ import {
 import { Link, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, Ellipse, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { session } from '@/portal/client';
 import { toPortalError } from '@/portal/http/errors';
 import { APP_NAME, MAX_SAVED_ACCOUNTS } from '@/shared/config/app';
@@ -36,7 +35,8 @@ const campusBanner = require('@/assets/images/campus-banner.jpg');
 export function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const [accounts, setAccounts] = useState<SavedAccount[]>(getSavedAccounts);
   const [username, setUsername] = useState('');
@@ -44,6 +44,9 @@ export function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [kbHeight, setKbHeight] = useState(0);
+  const [rootHeight, setRootHeight] = useState(0);
+  const [idleHeight, setIdleHeight] = useState(0);
 
   // Lazy-initialized Animated.Values satisfy React 19 Compiler ref rules.
   const [progress] = useState(() => new Animated.Value(0));
@@ -51,19 +54,35 @@ export function LoginScreen() {
   const [kenBurns] = useState(() => new Animated.Value(0));
   const [ctaScale] = useState(() => new Animated.Value(1));
 
-  // Subtle looping breathing zoom on the blue-hour campus photo.
+  // Track software keyboard height cleanly for Android edge-to-edge and older adjustResize devices.
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, event => {
+      setKbHeight(event.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKbHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  // Gentle looping breathing zoom on the full-screen 9:16 blue-hour photo.
   useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(kenBurns, {
           toValue: 1,
-          duration: 11000,
+          duration: 12000,
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
         Animated.timing(kenBurns, {
           toValue: 0,
-          duration: 11000,
+          duration: 12000,
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
@@ -84,8 +103,8 @@ export function LoginScreen() {
       }),
       Animated.timing(formReveal, {
         toValue: 1,
-        duration: 360,
-        delay: 110,
+        duration: 340,
+        delay: 100,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -173,25 +192,31 @@ export function LoginScreen() {
     }
   };
 
+  const scrollToBottomSoon = () => {
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 140);
+  };
+
   const pressCtaIn = () => {
-    Animated.spring(ctaScale, { toValue: 0.96, tension: 200, friction: 12, useNativeDriver: true }).start();
+    Animated.spring(ctaScale, { toValue: 0.96, tension: 220, friction: 12, useNativeDriver: true }).start();
   };
   const pressCtaOut = () => {
-    Animated.spring(ctaScale, { toValue: 1, tension: 200, friction: 10, useNativeDriver: true }).start();
+    Animated.spring(ctaScale, { toValue: 1, tension: 220, friction: 10, useNativeDriver: true }).start();
   };
 
-  // Show ~94% of the 16:9 blue-hour banner width so the roof and SRM UNIVERSITY AP sign stay unclipped.
-  const photoHeight = Math.max(216, Math.min(310, Math.round(width * 0.61)));
-  const heroRestTop = Math.max(insets.top + 56, Math.round(height * 0.135));
-  const heroOpenTop = insets.top + 42;
-  const heroShift = heroOpenTop - heroRestTop;
+  // Compute exact keyboard padding without double-padding on devices where adjustResize shrinks the root.
+  const currentHeight = rootHeight || height;
+  const autoShrank = kbHeight > 0 && idleHeight > 0 ? Math.max(0, idleHeight - currentHeight) : 0;
+  const kbPad = kbHeight > 0 ? Math.max(0, kbHeight - autoShrank) : 0;
+  const keyboardVisible = kbHeight > 0;
+  const sheetMaxHeight = Math.max(260, currentHeight - kbPad - insets.top - 16);
 
+  // Full-bleed 9:16 portrait photo gently shifts upward when the sheet opens so the building stays framed above it.
   const imageScale = Animated.multiply(
-    kenBurns.interpolate({ inputRange: [0, 1], outputRange: [1, 1.055] }),
-    progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.97] }),
+    kenBurns.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] }),
+    progress.interpolate({ inputRange: [0, 1], outputRange: [1, 1.02] }),
   );
-  const heroTranslateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, heroShift] });
-  const heroDimOpacity = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 0.24] });
+  const heroTranslateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -Math.round(height * 0.16)] });
+  const heroDimOpacity = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 0.25] });
 
   const welcomeOpacity = progress.interpolate({ inputRange: [0, 0.42], outputRange: [1, 0], extrapolate: 'clamp' });
   const welcomeTranslateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 34] });
@@ -199,68 +224,47 @@ export function LoginScreen() {
   const sheetTranslateY = progress.interpolate({ inputRange: [0, 1], outputRange: [height, 0] });
   const sheetBackdropOpacity = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
   const formOpacity = formReveal;
-  const formTranslateY = formReveal.interpolate({ inputRange: [0, 1], outputRange: [16, 0] });
+  const formTranslateY = formReveal.interpolate({ inputRange: [0, 1], outputRange: [14, 0] });
 
   return (
-    <View style={styles.screen}>
+    <View
+      style={styles.screen}
+      onLayout={event => {
+        const nextHeight = event.nativeEvent.layout.height;
+        setRootHeight(nextHeight);
+        if (kbHeight === 0 && nextHeight > 0) setIdleHeight(nextHeight);
+      }}
+    >
       <StatusBar style="light" />
 
-      {/* Full-screen atmospheric blue-hour backdrop */}
-      <View pointerEvents="none" style={styles.backdrop}>
-        <Svg width="100%" height="100%" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id="topSkyMatch" x1="0" y1="0" x2="1" y2="0.08">
-              <Stop offset="0" stopColor="#033267" />
-              <Stop offset="0.5" stopColor="#1F4175" />
-              <Stop offset="1" stopColor="#2D4B80" />
-            </LinearGradient>
-            <LinearGradient id="verticalNavy" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#033267" stopOpacity="0" />
-              <Stop offset="0.34" stopColor="#051B3E" stopOpacity="0.65" />
-              <Stop offset="0.58" stopColor="#041026" stopOpacity="1" />
-              <Stop offset="1" stopColor="#020817" stopOpacity="1" />
-            </LinearGradient>
-            <RadialGradient id="ambientGlow" cx="50%" cy="76%" r="58%">
-              <Stop offset="0" stopColor="#1D4ED8" stopOpacity="0.28" />
-              <Stop offset="0.55" stopColor="#1E3A8A" stopOpacity="0.1" />
-              <Stop offset="1" stopColor="#020817" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#topSkyMatch)" />
-          <Rect width="100%" height="100%" fill="url(#verticalNavy)" />
-          <Ellipse cx="50%" cy="76%" rx="75%" ry="32%" fill="url(#ambientGlow)" />
-        </Svg>
-      </View>
-
-      {/* Edge-feathered Option 1 Blue-Hour Campus Banner */}
+      {/* Full-screen 9:16 edge-to-edge blue-hour SRM University AP portrait */}
       <Animated.View
         pointerEvents="none"
         style={[
-          styles.heroPhotoWrap,
-          { top: heroRestTop, height: photoHeight, transform: [{ translateY: heroTranslateY }] },
+          styles.photoLayer,
+          { transform: [{ translateY: heroTranslateY }, { scale: imageScale }] },
         ]}
       >
-        <Animated.Image
-          source={campusBanner}
-          resizeMode="cover"
-          style={[styles.heroPhoto, { transform: [{ scale: imageScale }] }]}
-        />
-        {/* Seamless top & bottom edge feathers */}
-        <Svg width="100%" height="100%" style={styles.photoOverlay} preserveAspectRatio="none">
+        <Image source={campusBanner} resizeMode="cover" style={styles.fullPhoto} />
+      </Animated.View>
+
+      {/* Atmospheric bottom legibility gradient + subtle top sky tint for crisp white logo */}
+      <View pointerEvents="none" style={styles.scrimLayer}>
+        <Svg width="100%" height="100%" preserveAspectRatio="none">
           <Defs>
-            <LinearGradient id="topFeather" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#0F3568" stopOpacity="0.9" />
-              <Stop offset="0.14" stopColor="#0F3568" stopOpacity="0.38" />
-              <Stop offset="0.28" stopColor="#0F3568" stopOpacity="0" />
-              <Stop offset="0.64" stopColor="#041026" stopOpacity="0" />
-              <Stop offset="0.88" stopColor="#041026" stopOpacity="0.72" />
-              <Stop offset="1" stopColor="#041026" stopOpacity="1" />
+            <LinearGradient id="heroScrim" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#010F32" stopOpacity="0.35" />
+              <Stop offset="0.18" stopColor="#010F32" stopOpacity="0" />
+              <Stop offset="0.56" stopColor="#020817" stopOpacity="0" />
+              <Stop offset="0.74" stopColor="#020817" stopOpacity="0.62" />
+              <Stop offset="0.88" stopColor="#020817" stopOpacity="0.9" />
+              <Stop offset="1" stopColor="#020817" stopOpacity="0.98" />
             </LinearGradient>
           </Defs>
-          <Rect x="0" y="0" width="100%" height="100%" fill="url(#topFeather)" />
+          <Rect width="100%" height="100%" fill="url(#heroScrim)" />
         </Svg>
         <Animated.View style={[styles.photoDim, { opacity: heroDimOpacity }]} />
-      </Animated.View>
+      </View>
 
       {/* Top-left Brand (visible in both stages) */}
       <View pointerEvents="none" style={[styles.brand, { top: insets.top + 14 }]}>
@@ -268,7 +272,7 @@ export function LoginScreen() {
         <Text style={styles.brandText}>{APP_NAME}</Text>
       </View>
 
-      {/* Stage 1: Welcome Hero & Tap-to-Login CTA */}
+      {/* Stage 1: Full-screen Welcome Hero & Tap-to-Login CTA */}
       <Animated.View
         pointerEvents={sheetOpen ? 'none' : 'auto'}
         style={[
@@ -331,19 +335,22 @@ export function LoginScreen() {
             accessibilityRole="button"
             accessibilityLabel={accounts.length ? 'Use another account' : 'Sign in to Student Portal'}
           >
-            <Svg width="100%" height="100%" style={styles.ctaGradient} preserveAspectRatio="none">
-              <Defs>
-                <LinearGradient id="ctaBlueGrad" x1="0" y1="0" x2="1" y2="0.4">
-                  <Stop offset="0" stopColor="#2563EB" />
-                  <Stop offset="0.55" stopColor="#3B82F6" />
-                  <Stop offset="1" stopColor="#0EA5E9" />
-                </LinearGradient>
-              </Defs>
-              <Rect width="100%" height="100%" rx="18" ry="18" fill="url(#ctaBlueGrad)" />
-            </Svg>
-            <Text style={styles.ctaText}>{accounts.length ? 'Use another account' : 'Sign in'}</Text>
-            <View style={styles.ctaArrowPill}>
-              <ArrowRight size={18} color="#1D4ED8" />
+            {/* Unpadded full-bleed SVG gradient layer clipped cleanly by outer borderRadius */}
+            <View pointerEvents="none" style={styles.ctaBg}>
+              <Svg width="100%" height="100%" preserveAspectRatio="none">
+                <Defs>
+                  <LinearGradient id="ctaBlueGrad" x1="0" y1="0" x2="1" y2="0.35">
+                    <Stop offset="0" stopColor="#2563EB" />
+                    <Stop offset="0.55" stopColor="#3B82F6" />
+                    <Stop offset="1" stopColor="#0EA5E9" />
+                  </LinearGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill="url(#ctaBlueGrad)" />
+              </Svg>
+            </View>
+            <View style={styles.ctaContent}>
+              <Text style={styles.ctaText}>{accounts.length ? 'Use another account' : 'Sign in'}</Text>
+              <ArrowRight size={19} color="#FFFFFF" strokeWidth={2.4} />
             </View>
           </Pressable>
         </Animated.View>
@@ -355,127 +362,132 @@ export function LoginScreen() {
         </Text>
       </Animated.View>
 
-      {/* Stage 2: Animated Slide-Up Login Sheet */}
+      {/* Stage 2: Animated Slide-Up Login Sheet (lifts cleanly above Android & iOS keyboard) */}
       {sheetOpen ? (
-        <View style={styles.sheetOverlay}>
+        <View style={[styles.sheetOverlay, { paddingBottom: kbPad }]}>
           <Animated.View style={[styles.backdropDismiss, { opacity: sheetBackdropOpacity }]}>
             <Pressable style={styles.flex} onPress={closeSheet} accessibilityLabel="Back to campus welcome" />
           </Animated.View>
 
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            style={styles.sheetAnchor}
+          <Animated.View
+            style={[
+              styles.sheet,
+              { maxHeight: sheetMaxHeight, transform: [{ translateY: sheetTranslateY }] },
+            ]}
           >
-            <Animated.View
-              style={[
-                styles.sheet,
-                { maxHeight: height - (insets.top + 108), transform: [{ translateY: sheetTranslateY }] },
+            <TouchableOpacity
+              style={styles.handleRow}
+              onPress={closeSheet}
+              activeOpacity={0.7}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close sign in sheet"
+            >
+              <View style={styles.handle} />
+            </TouchableOpacity>
+
+            <ScrollView
+              ref={scrollRef}
+              keyboardShouldPersistTaps="always"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={[
+                styles.sheetScroll,
+                { paddingBottom: keyboardVisible ? 16 : insets.bottom + 24 },
               ]}
             >
-              <TouchableOpacity
-                style={styles.handleRow}
-                onPress={closeSheet}
-                activeOpacity={0.7}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Close sign in sheet"
-              >
-                <View style={styles.handle} />
-              </TouchableOpacity>
-
-              <ScrollView
-                keyboardShouldPersistTaps="always"
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={[styles.sheetScroll, { paddingBottom: insets.bottom + 24 }]}
-              >
-                <Animated.View style={{ opacity: formOpacity, transform: [{ translateY: formTranslateY }], gap: 14 }}>
-                  <View style={styles.sheetHeader}>
-                    <View style={styles.flex}>
-                      <Text style={styles.eyebrow}>SRM UNIVERSITY AP</Text>
-                      <Text style={styles.title}>Student sign in</Text>
-                    </View>
-                    <TouchableOpacity
-                      style={styles.closeBtn}
-                      onPress={closeSheet}
-                      disabled={busy}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Hide sign in form"
-                    >
-                      <ChevronDown size={20} color={UI.muted} />
-                    </TouchableOpacity>
+              <Animated.View style={{ opacity: formOpacity, transform: [{ translateY: formTranslateY }], gap: keyboardVisible ? 11 : 14 }}>
+                <View style={styles.sheetHeader}>
+                  <View style={styles.flex}>
+                    <Text style={styles.eyebrow}>SRM UNIVERSITY AP</Text>
+                    <Text style={[styles.title, keyboardVisible && styles.titleCompact]}>Student sign in</Text>
                   </View>
-
-                  <AuthField
-                    label="Registration number"
-                    icon={User}
-                    placeholder="AP2411XXXXXXX"
-                    value={username}
-                    onChangeText={text => setUsername(formatRegisterNumber(text))}
-                    autoCapitalize="characters"
-                    autoComplete="username"
-                    returnKeyType="next"
-                  />
-                  <AuthField
-                    label="Password"
-                    icon={Lock}
-                    secret
-                    placeholder="Enter your password"
-                    value={password}
-                    onChangeText={setPassword}
-                    autoCapitalize="none"
-                    autoComplete="current-password"
-                    returnKeyType="go"
-                    onSubmitEditing={signIn}
-                  />
-
-                  {error ? (
-                    <View style={styles.errorBox}>
-                      <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>
-                    </View>
-                  ) : null}
-
                   <TouchableOpacity
-                    style={styles.forgot}
-                    onPress={() => router.push('/forgot')}
-                    hitSlop={8}
-                    accessibilityRole="link"
-                  >
-                    <Text style={styles.forgotText}>Forgot password?</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={[styles.button, busy && styles.buttonBusy]}
-                    onPress={signIn}
+                    style={styles.closeBtn}
+                    onPress={closeSheet}
                     disabled={busy}
+                    hitSlop={8}
                     accessibilityRole="button"
+                    accessibilityLabel="Hide sign in form"
                   >
-                    {busy ? (
-                      <ActivityIndicator color="#FFF" />
-                    ) : (
-                      <>
-                        <Text style={styles.buttonText}>Sign in</Text>
-                        <ArrowRight size={20} color="#FFF" />
-                      </>
-                    )}
+                    <ChevronDown size={20} color={UI.muted} />
                   </TouchableOpacity>
+                </View>
 
-                  <View style={styles.note}>
-                    <ShieldCheck size={16} color={UI.blue} />
-                    <Text style={styles.noteText}>
-                      Your credentials stay on this device and are sent only to student.srmap.edu.in.
-                    </Text>
+                <AuthField
+                  label="Registration number"
+                  icon={User}
+                  placeholder="AP2411XXXXXXX"
+                  value={username}
+                  onChangeText={text => setUsername(formatRegisterNumber(text))}
+                  autoCapitalize="characters"
+                  autoComplete="username"
+                  returnKeyType="next"
+                  onFocus={scrollToBottomSoon}
+                />
+                <AuthField
+                  label="Password"
+                  icon={Lock}
+                  secret
+                  placeholder="Enter your password"
+                  value={password}
+                  onChangeText={setPassword}
+                  autoCapitalize="none"
+                  autoComplete="current-password"
+                  returnKeyType="go"
+                  onFocus={scrollToBottomSoon}
+                  onSubmitEditing={signIn}
+                />
+
+                {error ? (
+                  <View style={styles.errorBox}>
+                    <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>
                   </View>
+                ) : null}
 
-                  <Text style={styles.footer}>
-                    By signing in, you agree to our{' '}
-                    <Link href="/terms" style={styles.link} maxFontSizeMultiplier={MAX_FONT_SCALE}>Terms</Link> and{' '}
-                    <Link href="/privacy" style={styles.link} maxFontSizeMultiplier={MAX_FONT_SCALE}>Privacy Policy</Link>. Unofficial student app.
-                  </Text>
-                </Animated.View>
-              </ScrollView>
-            </Animated.View>
-          </KeyboardAvoidingView>
+                <TouchableOpacity
+                  style={styles.forgot}
+                  onPress={() => router.push('/forgot')}
+                  hitSlop={8}
+                  accessibilityRole="link"
+                >
+                  <Text style={styles.forgotText}>Forgot password?</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.button, busy && styles.buttonBusy]}
+                  onPress={signIn}
+                  disabled={busy}
+                  accessibilityRole="button"
+                >
+                  {busy ? (
+                    <ActivityIndicator color="#FFF" />
+                  ) : (
+                    <>
+                      <Text style={styles.buttonText}>Sign in</Text>
+                      <ArrowRight size={20} color="#FFF" />
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                {!keyboardVisible ? (
+                  <>
+                    <View style={styles.note}>
+                      <ShieldCheck size={16} color={UI.blue} />
+                      <Text style={styles.noteText}>
+                        Your credentials stay on this device and are sent only to student.srmap.edu.in.
+                      </Text>
+                    </View>
+
+                    <Text style={styles.footer}>
+                      By signing in, you agree to our{' '}
+                      <Link href="/terms" style={styles.link} maxFontSizeMultiplier={MAX_FONT_SCALE}>Terms</Link> and{' '}
+                      <Link href="/privacy" style={styles.link} maxFontSizeMultiplier={MAX_FONT_SCALE}>Privacy Policy</Link>. Unofficial student app.
+                    </Text>
+                  </>
+                ) : null}
+              </Animated.View>
+            </ScrollView>
+          </Animated.View>
         </View>
       ) : null}
     </View>
@@ -484,11 +496,10 @@ export function LoginScreen() {
 
 const styles = createStyles({
   flex: { flex: 1 },
-  screen: { flex: 1, backgroundColor: '#040E22' },
-  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  heroPhotoWrap: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
-  heroPhoto: { width: '100%', height: '100%' },
-  photoOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  screen: { flex: 1, backgroundColor: '#010F32' },
+  photoLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  fullPhoto: { width: '100%', height: '100%' },
+  scrimLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   photoDim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#020817' },
   brand: { position: 'absolute', left: 22, flexDirection: 'row', alignItems: 'center', gap: 9, zIndex: 4 },
   logo: { width: 32, height: 32, tintColor: '#FFFFFF' },
@@ -506,36 +517,36 @@ const styles = createStyles({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    backgroundColor: 'rgba(59,130,246,0.16)',
+    backgroundColor: 'rgba(15,23,42,0.45)',
     borderWidth: 1,
-    borderColor: 'rgba(147,197,253,0.34)',
+    borderColor: 'rgba(147,197,253,0.4)',
     paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: 999,
   },
   badgeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#38BDF8' },
-  badgeText: { fontSize: 10.5, fontWeight: '700', color: '#DBEAFE', letterSpacing: 1.4 },
+  badgeText: { fontSize: 10.5, fontWeight: '700', color: '#E0F2FE', letterSpacing: 1.4 },
   heroTitle: { fontSize: 34, fontWeight: '800', color: '#FFFFFF', letterSpacing: -1.1, lineHeight: 40 },
-  heroSub: { fontSize: 14, color: 'rgba(226,232,240,0.78)', lineHeight: 21, marginBottom: 4 },
+  heroSub: { fontSize: 14, color: 'rgba(226,232,240,0.86)', lineHeight: 21, marginBottom: 4 },
 
   quickList: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(2,8,23,0.52)',
     borderRadius: 18,
     padding: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
+    borderColor: 'rgba(255,255,255,0.18)',
     gap: 8,
     marginBottom: 4,
   },
-  quickHeading: { fontSize: 11.5, fontWeight: '600', color: 'rgba(219,234,254,0.78)', paddingHorizontal: 2 },
+  quickHeading: { fontSize: 11.5, fontWeight: '600', color: 'rgba(219,234,254,0.82)', paddingHorizontal: 2 },
   quickCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: 'rgba(15,23,42,0.52)',
+    backgroundColor: 'rgba(15,23,42,0.6)',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(147,197,253,0.18)',
+    borderColor: 'rgba(147,197,253,0.22)',
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -544,23 +555,19 @@ const styles = createStyles({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: 'rgba(37,99,235,0.55)',
+    backgroundColor: 'rgba(37,99,235,0.65)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   names: { flex: 1 },
   quickReg: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
-  quickName: { fontSize: 11, color: 'rgba(203,213,225,0.78)' },
+  quickName: { fontSize: 11, color: 'rgba(203,213,225,0.82)' },
 
   ctaWrap: {
-    height: 58,
-    borderRadius: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingLeft: 24,
-    paddingRight: 10,
+    height: 56,
+    borderRadius: 16,
     overflow: 'hidden',
+    backgroundColor: '#2563EB',
     shadowColor: '#2563EB',
     shadowOpacity: 0.45,
     shadowRadius: 18,
@@ -568,22 +575,20 @@ const styles = createStyles({
     elevation: 8,
     marginTop: 4,
   },
-  ctaGradient: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  ctaText: { fontSize: 16, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.2 },
-  ctaArrowPill: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#FFFFFF',
+  ctaBg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  ctaContent: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 9,
   },
-  heroFooter: { fontSize: 11, color: 'rgba(148,163,184,0.75)', textAlign: 'center', lineHeight: 16, marginTop: 2 },
+  ctaText: { fontSize: 16.5, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.2 },
+  heroFooter: { fontSize: 11, color: 'rgba(203,213,225,0.72)', textAlign: 'center', lineHeight: 16, marginTop: 2 },
   heroLink: { color: '#93C5FD', fontWeight: '600' },
 
   sheetOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 10, justifyContent: 'flex-end' },
-  backdropDismiss: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(2,8,23,0.18)' },
-  sheetAnchor: { width: '100%', justifyContent: 'flex-end' },
+  backdropDismiss: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(2,8,23,0.16)' },
   sheet: {
     backgroundColor: UI.bgCover,
     borderTopLeftRadius: 28,
@@ -596,10 +601,11 @@ const styles = createStyles({
   },
   handleRow: { alignItems: 'center', paddingTop: 10, paddingBottom: 4 },
   handle: { width: 38, height: 4, borderRadius: 2, backgroundColor: UI.borderStrong },
-  sheetScroll: { paddingHorizontal: 22, paddingTop: 8 },
+  sheetScroll: { paddingHorizontal: 22, paddingTop: 6 },
   sheetHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   eyebrow: { fontSize: 11, fontWeight: '800', color: UI.blue, letterSpacing: 1.6, textTransform: 'uppercase' },
   title: { fontSize: 30, fontWeight: '800', color: UI.ink, letterSpacing: -1, marginTop: 2 },
+  titleCompact: { fontSize: 24, letterSpacing: -0.8 },
   closeBtn: {
     width: 34,
     height: 34,
@@ -623,7 +629,7 @@ const styles = createStyles({
     height: 54,
     borderRadius: 16,
     backgroundColor: UI.blue,
-    marginTop: 4,
+    marginTop: 2,
     shadowColor: UI.blue,
     shadowOpacity: 0.24,
     shadowRadius: 12,

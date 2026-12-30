@@ -152,7 +152,7 @@ const styles = createStyles({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    backgroundColor: Platform.OS === 'android' ? 'rgba(255,255,255,0.48)' : 'rgba(255,255,255,0.55)',
+    backgroundColor: Platform.OS === 'android' ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.42)',
     paddingHorizontal: 8,
   },
   specular: { position: 'absolute', top: 0, left: 26, right: 26, height: 1, backgroundColor: 'rgba(255,255,255,0.92)' },

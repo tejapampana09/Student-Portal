@@ -6,7 +6,7 @@ import { reload, useRecord } from '@/records/records';
 import { describeAge } from '@/shared/lib/dates';
 import { createStyles } from '@/shared/lib/scale';
 import { Text } from '@/shared/ui/Text';
-import { toneFor, ZipOverallHero } from '@/shared/ui/ZipUI';
+import { toneFor, ZipSubjectHero } from '@/shared/ui/ZipUI';
 import { BookOpen, CalendarDays, ChevronRight, GraduationCap, MapPin } from '@/shared/ui/icons';
 import { UI, useChromePadding } from '@/shared/ui/theme';
 import { DAYS, findDay, SLOTS, todayName } from '@/features/timetable';
@@ -64,19 +64,22 @@ export function HomeScreen() {
   };
 
   const subjects = useMemo(() => attendance.value ?? [], [attendance.value]);
-  const summary = useMemo(() => {
-    let conducted = 0;
-    let present = 0;
-    let below = 0;
-    for (const row of subjects) {
-      const total = Number(row.classes_conducted) || 0;
-      const pct = parseFloat(row.attendance_percentage) || 0;
-      present += Math.round((pct * total) / 100);
-      conducted += total;
-      if (total > 0 && pct < 75) below += 1;
-    }
-    return { conducted, percent: conducted ? (present * 100) / conducted : 0, below };
-  }, [subjects]);
+  const heroSubjects = useMemo(
+    () =>
+      subjects.map(row => {
+        const conducted = Number(row.classes_conducted) || 0;
+        const percent = parseFloat(row.attendance_percentage) || 0;
+        const present = Number(row.present) || Math.round((percent * conducted) / 100);
+        return {
+          code: row.subject_code,
+          name: row.subject_name,
+          present,
+          conducted,
+          percent,
+        };
+      }),
+    [subjects]
+  );
 
   const watchList = useMemo(
     () =>
@@ -116,10 +119,9 @@ export function HomeScreen() {
         <Text style={styles.dotAccent}>.</Text>
       </Text>
 
-      <ZipOverallHero
-        percent={summary.percent}
-        belowCount={summary.below}
-        hasData={summary.conducted > 0}
+      <ZipSubjectHero
+        subjects={heroSubjects}
+        intervalMs={1000}
         onPress={() => router.navigate('/attendance')}
       />
 

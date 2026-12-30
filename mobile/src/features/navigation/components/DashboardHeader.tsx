@@ -166,7 +166,7 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
         <Svg width="100%" height="100%" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="headerFeather" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#F8FAFC" stopOpacity="0.82" />
+              <Stop offset="0" stopColor="#F8FAFC" stopOpacity="0.56" />
               <Stop offset="1" stopColor="#F8FAFC" stopOpacity="0" />
             </LinearGradient>
           </Defs>
@@ -182,8 +182,8 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
 const styles = createStyles({
   outer: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 40 },
   blur: { borderBottomWidth: 0, overflow: 'hidden', backgroundColor: 'transparent' },
-  scrim: { backgroundColor: Platform.OS === 'android' ? 'rgba(248,250,252,0.68)' : 'rgba(248,250,252,0.62)', paddingHorizontal: 16 },
-  feather: { height: 18, width: '100%' },
+  scrim: { backgroundColor: Platform.OS === 'android' ? 'rgba(248,250,252,0.22)' : 'rgba(248,250,252,0.5)', paddingHorizontal: 16 },
+  feather: { height: 16, width: '100%' },
   bar: { height: TOP_BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   logo: { width: 29, height: 29 },
