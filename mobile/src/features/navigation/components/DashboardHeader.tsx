@@ -6,14 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { PasswordDialog } from '@/features/account';
 import { session } from '@/portal/client';
-import { toPortalError } from '@/portal/http/errors';
-import { reload, useRecord } from '@/records/records';
+import { useRecord } from '@/records/records';
 import { createStyles } from '@/shared/lib/scale';
 import { useStore } from '@/shared/lib/store';
+import { Dialog } from '@/shared/ui/Dialog';
 import { Text } from '@/shared/ui/Text';
-import { RefreshCw } from '@/shared/ui/icons';
-import { toast } from '@/shared/ui/toast';
+import { LogOut, Moon, Sun } from '@/shared/ui/icons';
 import { TOP_BAR_HEIGHT } from '@/shared/ui/theme';
+import { setPreferences, usePreferences } from '@/storage/preferences';
 
 const portalLogo = require('@/assets/images/portal-logo.png');
 
@@ -25,80 +25,45 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { account, rejected } = useStore(session.state);
+  const { theme } = usePreferences();
+  const isDark = theme === 'dark';
   const profile = useRecord('profile');
   const attendance = useRecord('attendance');
   const schedule = useRecord('schedule');
   const results = useRecord('results');
   const { value: photo } = useRecord('photo');
   const [passwordOpen, setPasswordOpen] = useState(false);
-  const [renewing, setRenewing] = useState(false);
-  const [connected, setConnected] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const [blurReady, setBlurReady] = useState(Platform.OS !== 'android');
-  const [spin] = useState(() => new Animated.Value(0));
   const [markPulse] = useState(() => new Animated.Value(1));
 
   // Workaround for expo-blur 58.x Android bug: ExpoBlurView.setBlurTargetId never calls
-  // applyCurrentBlurSettings(), so blur stays disabled if blurMethod arrived before blurTargetId.
+  // applyCurrentBlurSettings(), so re-arm blurMethod after blurTargetId mounts (and on theme change).
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const timer = setTimeout(() => setBlurReady(true), 60);
     return () => clearTimeout(timer);
   }, []);
 
-  const syncing = renewing || attendance.loading || schedule.loading || results.loading || profile.loading;
+  const syncing = attendance.loading || schedule.loading || results.loading || profile.loading;
 
   useEffect(() => {
     if (!syncing) {
-      spin.stopAnimation();
-      spin.setValue(0);
       markPulse.stopAnimation();
       markPulse.setValue(1);
       return;
     }
-    const spinLoop = Animated.loop(
-      Animated.timing(spin, {
-        toValue: 1,
-        duration: 900,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    );
     const pulseLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(markPulse, { toValue: 0.52, duration: 1150, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
         Animated.timing(markPulse, { toValue: 1, duration: 1150, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-      ])
+      ]),
     );
-    spinLoop.start();
     pulseLoop.start();
-    return () => {
-      spinLoop.stop();
-      pulseLoop.stop();
-    };
-  }, [syncing, spin, markPulse]);
+    return () => pulseLoop.stop();
+  }, [syncing, markPulse]);
 
-  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
-
-  const refreshAll = async () => {
-    setRenewing(true);
-    setConnected(false);
-    try {
-      await session.renew();
-      const failure = await reload('attendance', 'schedule', 'results', 'profile');
-      if (failure) {
-        toast.error(failure.message);
-      } else {
-        setConnected(true);
-        setTimeout(() => setConnected(false), 2600);
-      }
-    } catch (error) {
-      const known = toPortalError(error);
-      if (known.kind === 'credentials') setPasswordOpen(true);
-      else if (known.kind !== 'cancelled') toast.error(known.message);
-    } finally {
-      setRenewing(false);
-    }
-  };
+  const toggleTheme = () => setPreferences({ theme: isDark ? 'light' : 'dark' });
 
   const displayName = profile.value?.studentName ?? account ?? 'Student';
   const parts = displayName.trim().split(/\s+/);
@@ -106,41 +71,66 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
     ? parts[0].slice(0, 2).toUpperCase()
     : ((parts[0]?.[0] ?? '') + (parts[parts.length - 1]?.[0] ?? '')).toUpperCase() || 'PT';
 
+  const scrimBg = isDark
+    ? (Platform.OS === 'android' ? 'rgba(9,13,22,0.40)' : 'rgba(9,13,22,0.72)')
+    : (Platform.OS === 'android' ? 'rgba(248,250,252,0.34)' : 'rgba(248,250,252,0.62)');
+  const featherHex = isDark ? '#090D16' : '#F8FAFC';
+  const featherOpacity = isDark ? '0.72' : '0.62';
+
   return (
     <View style={styles.outer} pointerEvents="box-none">
-      {/* Unified edge-to-edge frosted glass top bar (status bar + nav share the exact same veil & real blur) */}
+      {/* Unified edge-to-edge frosted glass header matched precisely to page bg (#F8FAFC / #090D16) */}
       <BlurView
+        key={theme}
         intensity={Platform.OS === 'android' ? (blurReady ? 100 : 99) : 80}
-        tint={Platform.OS === 'android' ? 'default' : 'light'}
+        tint={isDark ? 'dark' : Platform.OS === 'android' ? 'default' : 'light'}
         blurReductionFactor={4}
         blurMethod={Platform.OS === 'android' ? (blurReady ? 'dimezisBlurView' : 'none') : undefined}
         blurTarget={blurTarget}
         style={styles.blur}
       >
-        <View style={[styles.scrim, { paddingTop: insets.top }]}>
+        <View style={[styles.scrim, { paddingTop: insets.top, backgroundColor: scrimBg }]}>
           <View style={styles.bar}>
             <TouchableOpacity style={styles.brand} activeOpacity={0.75} onPress={() => router.navigate('/home')} accessibilityRole="button" accessibilityLabel="Go to Home">
               <Animated.View style={{ opacity: markPulse }}>
                 <Image source={portalLogo} style={styles.logo} resizeMode="contain" />
               </Animated.View>
-              <Text style={styles.brandText}>
-                SRMAP <Text style={styles.brandAccent}>PORTAL</Text>
+              <Text style={[styles.brandText, { color: isDark ? '#F8FAFC' : '#0F172A' }]}>
+                SRMAP <Text style={[styles.brandAccent, { color: isDark ? '#60A5FA' : '#2563EB' }]}>PORTAL</Text>
               </Text>
             </TouchableOpacity>
 
             <View style={styles.actions}>
-              <TouchableOpacity style={styles.round} onPress={refreshAll} disabled={renewing} hitSlop={6} accessibilityRole="button" accessibilityLabel="Refresh records">
-                <Animated.View style={{ transform: [{ rotate }] }}>
-                  <RefreshCw size={15} color="#334155" strokeWidth={2} />
-                </Animated.View>
+              <TouchableOpacity
+                style={[styles.round, isDark ? styles.roundDark : styles.roundLight]}
+                onPress={toggleTheme}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              >
+                {isDark ? (
+                  <Sun size={15} color="#FBBF24" strokeWidth={2.1} />
+                ) : (
+                  <Moon size={15} color="#334155" strokeWidth={2} />
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.round, isDark ? styles.logoutDark : styles.logoutLight]}
+                onPress={() => setConfirmLogout(true)}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Sign out"
+              >
+                <LogOut size={15} color={isDark ? '#F87171' : '#DC2626'} strokeWidth={2} />
               </TouchableOpacity>
 
               <TouchableOpacity style={styles.avatarRing} onPress={() => router.navigate('/profile')} hitSlop={6} accessibilityRole="button" accessibilityLabel="Profile">
                 {photo ? (
                   <Image source={{ uri: photo }} style={styles.avatarImg} />
                 ) : (
-                  <View style={styles.avatarFill}>
-                    <Text style={styles.avatarText}>{initials}</Text>
+                  <View style={[styles.avatarFill, { backgroundColor: isDark ? '#0C2D23' : '#ECFDF5' }]}>
+                    <Text style={[styles.avatarText, { color: isDark ? '#34D399' : '#047857' }]}>{initials}</Text>
                   </View>
                 )}
               </TouchableOpacity>
@@ -148,9 +138,9 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
           </View>
 
           {syncing ? (
-            <Text style={styles.syncText} accessibilityLiveRegion="polite">Updating from SRM…</Text>
-          ) : connected && !rejected ? (
-            <Text style={styles.connectedText} accessibilityLiveRegion="polite">Connected to SRM</Text>
+            <Text style={[styles.syncText, { color: isDark ? '#60A5FA' : '#2563EB' }]} accessibilityLiveRegion="polite">
+              Updating from SRM…
+            </Text>
           ) : null}
 
           {rejected ? (
@@ -161,20 +151,32 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
         </View>
       </BlurView>
 
-      {/* Soft seamless feather so scrolled content dissolves cleanly into the top bar with no visible line */}
+      {/* Soft seamless feather matched to page bg so scrolled content dissolves cleanly */}
       <View style={styles.feather} pointerEvents="none">
         <Svg width="100%" height="100%" preserveAspectRatio="none">
           <Defs>
-            <LinearGradient id="headerFeather" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#F8FAFC" stopOpacity="0.56" />
-              <Stop offset="1" stopColor="#F8FAFC" stopOpacity="0" />
+            <LinearGradient id={`headerFeather-${theme}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={featherHex} stopOpacity={featherOpacity} />
+              <Stop offset="1" stopColor={featherHex} stopOpacity="0" />
             </LinearGradient>
           </Defs>
-          <Rect x="0" y="0" width="100%" height="100%" fill="url(#headerFeather)" />
+          <Rect x="0" y="0" width="100%" height="100%" fill={`url(#headerFeather-${theme})`} />
         </Svg>
       </View>
 
       <PasswordDialog account={account ?? ''} visible={passwordOpen} onClose={() => setPasswordOpen(false)} />
+      <Dialog
+        visible={confirmLogout}
+        title="Sign out?"
+        message="You will need to sign in again to access your portal records."
+        confirmLabel="Sign out"
+        cancelLabel="Cancel"
+        onClose={() => setConfirmLogout(false)}
+        onConfirm={() => {
+          setConfirmLogout(false);
+          session.signOut();
+        }}
+      />
     </View>
   );
 }
@@ -182,21 +184,24 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
 const styles = createStyles({
   outer: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 40 },
   blur: { borderBottomWidth: 0, overflow: 'hidden', backgroundColor: 'transparent' },
-  scrim: { backgroundColor: Platform.OS === 'android' ? 'rgba(248,250,252,0.22)' : 'rgba(248,250,252,0.5)', paddingHorizontal: 16 },
+  scrim: { paddingHorizontal: 16 },
   feather: { height: 16, width: '100%' },
   bar: { height: TOP_BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   logo: { width: 29, height: 29 },
-  brandText: { fontSize: 15, fontWeight: '800', color: '#0F172A', letterSpacing: -0.35 },
-  brandAccent: { fontSize: 15, fontWeight: '800', color: '#2563EB' },
+  brandText: { fontSize: 15, fontWeight: '800', letterSpacing: -0.35 },
+  brandAccent: { fontSize: 15, fontWeight: '800' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  round: { width: 34, height: 34, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.92)', borderWidth: 1, borderColor: 'rgba(15,23,42,0.08)', alignItems: 'center', justifyContent: 'center' },
-  avatarRing: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: 'rgba(16,185,129,0.38)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  round: { width: 34, height: 34, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  roundLight: { backgroundColor: 'rgba(255,255,255,0.88)', borderColor: 'rgba(15,23,42,0.08)' },
+  roundDark: { backgroundColor: 'rgba(255,255,255,0.08)', borderColor: 'rgba(255,255,255,0.12)' },
+  logoutLight: { backgroundColor: 'rgba(254,242,242,0.9)', borderColor: 'rgba(254,202,202,0.9)' },
+  logoutDark: { backgroundColor: 'rgba(239,68,68,0.14)', borderColor: 'rgba(248,113,113,0.28)' },
+  avatarRing: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: 'rgba(16,185,129,0.42)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   avatarImg: { width: '100%', height: '100%' },
-  avatarFill: { width: '100%', height: '100%', backgroundColor: '#ECFDF5', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#047857', fontSize: 11.5, fontWeight: '700' },
-  syncText: { fontSize: 11, fontWeight: '600', color: '#2563EB', paddingBottom: 6, marginTop: -2 },
-  connectedText: { fontSize: 11, fontWeight: '600', color: '#059669', paddingBottom: 6, marginTop: -2 },
+  avatarFill: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 11.5, fontWeight: '700' },
+  syncText: { fontSize: 11, fontWeight: '600', paddingBottom: 6, marginTop: -2 },
   warning: { marginBottom: 8, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
   warningText: { fontSize: 11, fontWeight: '600', color: '#92400E', textAlign: 'center' },
 });

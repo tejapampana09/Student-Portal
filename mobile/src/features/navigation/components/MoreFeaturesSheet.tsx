@@ -15,6 +15,7 @@ import {
   X,
 } from '@/shared/ui/icons';
 import { UI } from '@/shared/ui/theme';
+import { usePreferences } from '@/storage/preferences';
 
 interface MoreFeaturesSheetProps {
   visible: boolean;
@@ -34,6 +35,8 @@ const MENU_ITEMS: { name: TabName; label: string; Icon: typeof Award; isExams?: 
 
 export function MoreFeaturesSheet({ visible, active, onClose, onSelect }: MoreFeaturesSheetProps) {
   const insets = useSafeAreaInsets();
+  const { theme } = usePreferences();
+  const isDark = theme === 'dark';
 
   const pick = (tab: TabName) => {
     onClose();
@@ -50,7 +53,7 @@ export function MoreFeaturesSheet({ visible, active, onClose, onSelect }: MoreFe
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               <View style={styles.moreIconBox}>
-                <MoreHorizontal size={18} color="#2563EB" />
+                <MoreHorizontal size={18} color={isDark ? '#60A5FA' : '#2563EB'} />
               </View>
               <View style={styles.headerText}>
                 <Text style={styles.title}>More Features</Text>
@@ -58,7 +61,7 @@ export function MoreFeaturesSheet({ visible, active, onClose, onSelect }: MoreFe
               </View>
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
-              <X size={18} color={UI.ink} />
+              <X size={18} color={isDark ? '#F8FAFC' : UI.ink} />
             </TouchableOpacity>
           </View>
 
@@ -75,7 +78,7 @@ export function MoreFeaturesSheet({ visible, active, onClose, onSelect }: MoreFe
                     onPress={() => pick(name)}
                     accessibilityRole="button"
                   >
-                    <Icon size={18} color={selected ? '#FFFFFF' : isExams ? '#2563EB' : '#475569'} />
+                    <Icon size={18} color={selected ? '#FFFFFF' : isExams ? (isDark ? '#60A5FA' : '#2563EB') : (isDark ? '#CBD5E1' : '#475569')} />
                     <Text style={[styles.rowTitleFlex, selected && styles.activeText]}>{label}</Text>
                     <ChevronRight size={16} color={selected ? '#FFFFFF' : '#94A3B8'} />
                   </TouchableOpacity>
@@ -85,11 +88,11 @@ export function MoreFeaturesSheet({ visible, active, onClose, onSelect }: MoreFe
 
             <View style={styles.shortcuts}>
               <TouchableOpacity style={styles.shortcutCard} activeOpacity={0.78} onPress={() => pick('profile')} accessibilityRole="button">
-                <User size={18} color="#2563EB" />
+                <User size={18} color={isDark ? '#60A5FA' : '#2563EB'} />
                 <Text style={styles.shortcutText}>Student Profile</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.shortcutCard} activeOpacity={0.78} onPress={() => pick('settings')} accessibilityRole="button">
-                <Settings size={18} color="#6366F1" />
+                <Settings size={18} color={isDark ? '#A5B4FC' : '#6366F1'} />
                 <Text style={styles.shortcutText}>Settings</Text>
               </TouchableOpacity>
             </View>

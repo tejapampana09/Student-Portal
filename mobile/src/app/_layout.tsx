@@ -14,9 +14,11 @@ import { session } from '@/portal/client';
 import { startAnalytics, trackScreen } from '@/shared/lib/analytics';
 import { useStore } from '@/shared/lib/store';
 import { ToastHost } from '@/shared/ui/toast';
+import { usePreferences } from '@/storage/preferences';
 
 export default function RootLayout() {
   const { account } = useStore(session.state);
+  const { theme } = usePreferences();
   const pathname = usePathname();
   useFonts({
     Poppins_300Light,
@@ -41,7 +43,7 @@ export default function RootLayout() {
         <Stack.Screen name="terms" />
       </Stack>
       <ToastHost />
-      <StatusBar style="dark" />
+      <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
     </>
   );
 }

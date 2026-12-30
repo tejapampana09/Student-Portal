@@ -22,7 +22,9 @@ export function DashboardLayout() {
   const insets = useSafeAreaInsets();
   const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const { account } = useStore(session.state);
-  const { navigation } = usePreferences();
+  const { navigation, theme } = usePreferences();
+  const isDark = theme === 'dark';
+  const pageBg = isDark ? '#090D16' : UI.bg;
   const tabs = useMemo(
     () => PRIMARY_TABS.map(name => TABS.find(tab => tab.name === name)).filter((tab): tab is (typeof TABS)[number] => !!tab),
     []
@@ -37,20 +39,20 @@ export function DashboardLayout() {
   const select = (name: TabName) => router.navigate(`/${name}` as Href);
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { backgroundColor: pageBg }]}>
       <BlurTargetView ref={blurTargetRef} style={styles.blurTarget}>
         <View style={[styles.body, { paddingBottom: navigation === 'bottom' ? 0 : insets.bottom }]}>
           {navigation === 'sidebar' ? <SideBar tabs={tabs} active={active} onSelect={select} /> : null}
-          <View key={account} style={styles.content}>
-            <Tabs backBehavior="history" tabBar={() => null} screenOptions={{ headerShown: false, lazy: true, freezeOnBlur: true, sceneStyle: styles.scene }}>
+          <View key={`${account}-${theme}`} style={styles.content}>
+            <Tabs backBehavior="history" tabBar={() => null} screenOptions={{ headerShown: false, lazy: true, freezeOnBlur: true, sceneStyle: { backgroundColor: pageBg } }}>
               {TABS.map(({ name, label }) => <Tabs.Screen key={name} name={name} options={{ title: label }} />)}
             </Tabs>
           </View>
         </View>
       </BlurTargetView>
       {navigation === 'top' ? <TopBar tabs={tabs} active={active} onSelect={select} /> : null}
-      <DashboardHeader blurTarget={blurTargetRef} />
-      {navigation === 'bottom' ? <BottomBar tabs={tabs} active={active} onSelect={select} blurTarget={blurTargetRef} /> : null}
+      <DashboardHeader key={`hdr-${theme}`} blurTarget={blurTargetRef} />
+      {navigation === 'bottom' ? <BottomBar key={`dock-${theme}`} tabs={tabs} active={active} onSelect={select} blurTarget={blurTargetRef} /> : null}
     </View>
   );
 }
@@ -60,5 +62,4 @@ const styles = createStyles({
   blurTarget: { flex: 1 },
   body: { flex: 1, flexDirection: 'row' },
   content: { flex: 1 },
-  scene: { backgroundColor: UI.bg }
 });

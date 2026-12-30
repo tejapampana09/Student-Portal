@@ -7,6 +7,7 @@ import type { TabName } from '@/shared/config/tabs';
 import { createStyles } from '@/shared/lib/scale';
 import { Text } from '@/shared/ui/Text';
 import { MoreHorizontal } from '@/shared/ui/icons';
+import { usePreferences } from '@/storage/preferences';
 import { TAB_ICONS } from '../lib/tabIcons';
 import type { NavigationProps } from '../types';
 import { MoreFeaturesSheet } from './MoreFeaturesSheet';
@@ -32,6 +33,8 @@ function ActiveCircle({ id }: { id: string }) {
 
 export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProps) {
   const insets = useSafeAreaInsets();
+  const { theme } = usePreferences();
+  const isDark = theme === 'dark';
   const [typing, setTyping] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [blurReady, setBlurReady] = useState(Platform.OS !== 'android');
@@ -68,19 +71,29 @@ export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProp
   const effectiveActive: TabName | null = active === 'hourly' || active === 'history' ? 'attendance' : active;
   const moreActive = moreOpen || (!!active && !PRIMARY_SET.has(active));
 
+  const pillBorder = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.85)';
+  const scrimBg = isDark
+    ? (Platform.OS === 'android' ? 'rgba(9,13,22,0.34)' : 'rgba(9,13,22,0.60)')
+    : (Platform.OS === 'android' ? 'rgba(248,250,252,0.26)' : 'rgba(255,255,255,0.52)');
+  const specularBg = isDark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.95)';
+  const idleIcon = isDark ? '#CBD5E1' : '#475569';
+  const idleLabel = isDark ? '#94A3B8' : '#64748B';
+  const activeLabel = isDark ? '#60A5FA' : '#2563EB';
+
   return (
     <>
       <View style={[styles.anchor, { bottom: Math.max(insets.bottom, 14) }]} pointerEvents="box-none">
         <BlurView
+          key={theme}
           intensity={Platform.OS === 'android' ? (blurReady ? 100 : 99) : 80}
-          tint={Platform.OS === 'android' ? 'default' : 'light'}
+          tint={isDark ? 'dark' : Platform.OS === 'android' ? 'default' : 'light'}
           blurReductionFactor={4}
           blurMethod={Platform.OS === 'android' ? (blurReady ? 'dimezisBlurView' : 'none') : undefined}
           blurTarget={blurTarget}
-          style={styles.pill}
+          style={[styles.pill, { borderColor: pillBorder }]}
         >
-          <View style={styles.scrim}>
-            <View style={styles.specular} pointerEvents="none" />
+          <View style={[styles.scrim, { backgroundColor: scrimBg }]}>
+            <View style={[styles.specular, { backgroundColor: specularBg }]} pointerEvents="none" />
             {tabs.map(({ name, label }) => {
               const Icon = TAB_ICONS[name];
               const selected = name === effectiveActive && !moreOpen;
@@ -97,11 +110,16 @@ export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProp
                     {selected ? <ActiveCircle id={`dock-${name}`} /> : null}
                     <Icon
                       size={16}
-                      color={selected ? '#FFFFFF' : '#475569'}
+                      color={selected ? '#FFFFFF' : idleIcon}
                       strokeWidth={selected ? 2.1 : 1.75}
                     />
                   </View>
-                  <Text style={[styles.label, selected && styles.labelActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  <Text
+                    style={[styles.label, { color: selected ? activeLabel : idleLabel }, selected && styles.labelActive]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}
+                  >
                     {label}
                   </Text>
                 </TouchableOpacity>
@@ -117,9 +135,9 @@ export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProp
             >
               <View style={styles.iconWrap}>
                 {moreActive ? <ActiveCircle id="dock-more" /> : null}
-                <MoreHorizontal size={16} color={moreActive ? '#FFFFFF' : '#475569'} strokeWidth={moreActive ? 2.1 : 1.75} />
+                <MoreHorizontal size={16} color={moreActive ? '#FFFFFF' : idleIcon} strokeWidth={moreActive ? 2.1 : 1.75} />
               </View>
-              <Text style={[styles.label, moreActive && styles.labelActive]} numberOfLines={1}>
+              <Text style={[styles.label, { color: moreActive ? activeLabel : idleLabel }, moreActive && styles.labelActive]} numberOfLines={1}>
                 More
               </Text>
             </TouchableOpacity>
@@ -139,7 +157,6 @@ const styles = createStyles({
     borderRadius: 28,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(226,232,240,0.9)',
     backgroundColor: 'transparent',
     shadowColor: '#0F172A',
     shadowOpacity: 0.12,
@@ -152,13 +169,12 @@ const styles = createStyles({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    backgroundColor: Platform.OS === 'android' ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.42)',
     paddingHorizontal: 8,
   },
-  specular: { position: 'absolute', top: 0, left: 26, right: 26, height: 1, backgroundColor: 'rgba(255,255,255,0.92)' },
+  specular: { position: 'absolute', top: 0, left: 26, right: 26, height: 1 },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 4 },
   iconWrap: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   activeCircle: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  label: { fontSize: 9.5, lineHeight: 11, marginTop: 2, fontWeight: '500', color: '#64748B' },
-  labelActive: { color: '#2563EB', fontWeight: '700' },
+  label: { fontSize: 9.5, lineHeight: 11, marginTop: 2, fontWeight: '500' },
+  labelActive: { fontWeight: '700' },
 });

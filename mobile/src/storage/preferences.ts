@@ -1,8 +1,10 @@
 import { createStore, useStore } from '@/shared/lib/store';
+import { setDarkMode } from '@/shared/lib/themeState';
 import { readJson, writeJson } from './files';
 
 export type SortOrder = 'default' | 'asc' | 'desc';
 export type StartPage = 'last' | 'attendance' | 'timetable' | 'submit-code';
+export type AppTheme = 'light' | 'dark';
 
 export type Navigation = 'bottom' | 'top' | 'sidebar';
 
@@ -12,14 +14,29 @@ export interface Preferences {
   lastPage: string;
   navigation: Navigation;
   navigationChosen: boolean;
+  theme: AppTheme;
 }
 
-const defaults: Preferences = { attendanceSort: 'default', startPage: 'last', lastPage: 'attendance', navigation: 'bottom', navigationChosen: false };
+const defaults: Preferences = {
+  attendanceSort: 'default',
+  startPage: 'last',
+  lastPage: 'attendance',
+  navigation: 'bottom',
+  navigationChosen: false,
+  theme: 'light',
+};
 const NAVIGATIONS: Navigation[] = ['bottom', 'top', 'sidebar'];
+const THEMES: AppTheme[] = ['light', 'dark'];
 
 function restore(): Preferences {
   const saved = { ...defaults, ...readJson<Partial<Preferences>>('document', [], 'preferences') };
-  return NAVIGATIONS.includes(saved.navigation) ? saved : { ...saved, navigation: defaults.navigation };
+  const next: Preferences = {
+    ...saved,
+    navigation: NAVIGATIONS.includes(saved.navigation) ? saved.navigation : defaults.navigation,
+    theme: THEMES.includes(saved.theme) ? saved.theme : defaults.theme,
+  };
+  setDarkMode(next.theme === 'dark');
+  return next;
 }
 
 const store = createStore<Preferences>(restore());
@@ -29,6 +46,7 @@ export function getPreferences(): Preferences {
 }
 
 export function setPreferences(change: Partial<Preferences>): void {
+  if (change.theme) setDarkMode(change.theme === 'dark');
   store.set(current => ({ ...current, ...change }));
   void writeJson('document', [], 'preferences', store.get());
 }
