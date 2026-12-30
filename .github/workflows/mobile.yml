@@ -1,0 +1,72 @@
+name: Mobile builds
+on:
+  push:
+    branches: [ feature/direct-mobile ]
+    paths: ['mobile/**', '.github/workflows/mobile.yml', 'src/shared/utils/timetable.ts', 'public/icons/512x512.png']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: student-mobile-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: mobile
+    shell: bash
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            os: ubuntu-latest
+          - platform: ios
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CAPACITOR_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - if: matrix.platform == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run ${{ matrix.platform }}
+      - if: matrix.platform == 'android'
+        run: |
+          cd android
+          ./gradlew :app:assembleDebug --no-daemon
+          mkdir -p ../out
+          cp app/build/outputs/apk/debug/app-debug.apk ../out/StudentPortal-Android.apk
+      - if: matrix.platform == 'ios'
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "${RUNNER_TEMP}/PortalBuild" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          app="${RUNNER_TEMP}/PortalBuild/Build/Products/Release-iphoneos/App.app"
+          test -x "$app/App"
+          test -f "$app/public/index.html"
+          mkdir -p out Payload
+          ditto "$app" Payload/App.app
+          ditto -c -k --keepParent Payload out/StudentPortal-iOS-unsigned.ipa
+          unzip -tq out/StudentPortal-iOS-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StudentPortal-${{ matrix.platform }}
+          path: mobile/out/*
+          if-no-files-found: error
+          retention-days: 14

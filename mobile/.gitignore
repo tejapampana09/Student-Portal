@@ -1,0 +1,8 @@
+android/
+ios/
+dist/
+node_modules/
+*.log
+*.keystore
+*.mobileprovision
+*.p12

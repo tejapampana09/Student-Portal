@@ -1,0 +1,9 @@
+{
+  "appId": "in.srmaportal.student",
+  "appName": "Student Portal",
+  "webDir": "dist",
+  "loggingBehavior": "none",
+  "android": { "allowMixedContent": false, "backgroundColor": "#f2f6ff" },
+  "ios": { "contentInset": "never", "backgroundColor": "#f2f6ff" },
+  "plugins": { "CapacitorHttp": { "enabled": false } }
+}
