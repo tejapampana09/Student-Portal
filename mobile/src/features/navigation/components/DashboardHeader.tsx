@@ -99,10 +99,10 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
 
   return (
     <View style={styles.outer} pointerEvents="box-none">
-      {/* Exact web glass recipe: blur(24px) + bg-white/70 blended cleanly to #F8FAFC with zero hard border */}
+      {/* Frosted #F8FAFC top veil (~0.94): merges seamlessly at y=0 and prevents scrolled text bleed */}
       <BlurView
-        intensity={Platform.OS === 'android' ? 100 : 80}
-        tint="default"
+        intensity={Platform.OS === 'android' ? 100 : 85}
+        tint="light"
         blurReductionFactor={4}
         blurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
         blurTarget={blurTarget}
@@ -114,12 +114,9 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
               <Animated.View style={{ opacity: markPulse }}>
                 <Image source={portalLogo} style={styles.logo} resizeMode="contain" />
               </Animated.View>
-              <View style={styles.brandStack}>
-                <Text style={styles.brandText}>
-                  SRMAP <Text style={styles.brandAccent}>PORTAL</Text>
-                </Text>
-                <Text style={styles.brandSub}>Student Cockpit</Text>
-              </View>
+              <Text style={styles.brandText}>
+                SRMAP <Text style={styles.brandAccent}>PORTAL</Text>
+              </Text>
             </TouchableOpacity>
 
             <View style={styles.actions}>
@@ -160,7 +157,7 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
         <Svg width="100%" height="100%" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="headerFeather" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#F8FAFC" stopOpacity="0.6" />
+              <Stop offset="0" stopColor="#F8FAFC" stopOpacity="0.92" />
               <Stop offset="1" stopColor="#F8FAFC" stopOpacity="0" />
             </LinearGradient>
           </Defs>
@@ -176,15 +173,13 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
 const styles = createStyles({
   outer: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 40 },
   blur: { borderBottomWidth: 0, overflow: 'hidden', backgroundColor: 'transparent' },
-  scrim: { backgroundColor: Platform.OS === 'android' ? 'rgba(248,250,252,0.46)' : 'rgba(248,250,252,0.55)', paddingHorizontal: 16 },
-  feather: { height: 10, width: '100%' },
+  scrim: { backgroundColor: Platform.OS === 'android' ? 'rgba(248,250,252,0.72)' : 'rgba(248,250,252,0.68)', paddingHorizontal: 16 },
+  feather: { height: 14, width: '100%' },
   bar: { height: TOP_BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   logo: { width: 29, height: 29 },
-  brandStack: { justifyContent: 'center' },
-  brandText: { fontSize: 14.5, fontWeight: '800', color: '#0F172A', letterSpacing: -0.35, lineHeight: 17 },
-  brandAccent: { fontSize: 14.5, fontWeight: '800', color: '#2563EB' },
-  brandSub: { fontSize: 9, fontWeight: '500', color: '#64748B', letterSpacing: 0.2, lineHeight: 11 },
+  brandText: { fontSize: 15, fontWeight: '800', color: '#0F172A', letterSpacing: -0.35 },
+  brandAccent: { fontSize: 15, fontWeight: '800', color: '#2563EB' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   round: { width: 34, height: 34, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.92)', borderWidth: 1, borderColor: 'rgba(15,23,42,0.08)', alignItems: 'center', justifyContent: 'center' },
   avatarRing: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: 'rgba(16,185,129,0.38)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },

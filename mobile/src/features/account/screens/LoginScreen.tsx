@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, ScrollView, TouchableOpacity, View } from 'react-native';
 import { Link, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { session } from '@/portal/client';
 import { toPortalError } from '@/portal/http/errors';
@@ -48,9 +49,10 @@ export function LoginScreen() {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
+      <StatusBar style="light" />
       <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}>
-        <View pointerEvents="none" style={[styles.cover, { paddingTop: insets.top + 10 }]}>
-          <CampusArt />
+        <View pointerEvents="none" style={styles.cover}>
+          <CampusArt height={224 + insets.top} />
           <View style={[styles.brand, { top: insets.top + 14 }]}>
             <Image source={portalLogo} style={styles.logo} resizeMode="contain" />
             <Text style={styles.brandText}>{APP_NAME}</Text>
@@ -113,7 +115,7 @@ export function LoginScreen() {
 const styles = createStyles({
   screen: { flex: 1, backgroundColor: UI.bgCover },
   scroll: { flexGrow: 1 },
-  cover: { backgroundColor: UI.navy, position: 'relative', overflow: 'hidden' },
+  cover: { backgroundColor: '#12265E', position: 'relative', overflow: 'hidden' },
   brand: { position: 'absolute', left: 22, flexDirection: 'row', alignItems: 'center', gap: 9 },
   logo: { width: 32, height: 32, tintColor: '#FFFFFF' },
   brandText: { fontSize: 17, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.4 },

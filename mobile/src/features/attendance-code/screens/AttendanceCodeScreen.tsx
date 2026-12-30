@@ -197,7 +197,12 @@ export function AttendanceCodeScreen() {
               <Users size={12} color="#2563EB" />
               <Text style={styles.multiBadgeText}>Multi ({savedAccounts.length})</Text>
             </View>
-          ) : null}
+          ) : (
+            <TouchableOpacity style={styles.addChip} activeOpacity={0.78} onPress={() => setAddOpen(true)} accessibilityRole="button" accessibilityLabel="Add account for multi-capture">
+              <Plus size={13} color="#2563EB" />
+              <Text style={styles.addChipText}>Add</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {savedAccounts.length > 1 ? (
@@ -248,21 +253,7 @@ export function AttendanceCodeScreen() {
               ) : null}
             </View>
           </View>
-        ) : (
-          <TouchableOpacity style={styles.multiInvite} activeOpacity={0.8} onPress={() => setAddOpen(true)} accessibilityRole="button">
-            <View style={styles.inviteIcon}>
-              <Users size={15} color="#2563EB" />
-            </View>
-            <View style={styles.inviteText}>
-              <Text style={styles.inviteTitle}>Multi-Account Capture</Text>
-              <Text style={styles.inviteSub}>Save extra accounts to mark attendance together</Text>
-            </View>
-            <View style={styles.addChip}>
-              <Plus size={13} color="#2563EB" />
-              <Text style={styles.addChipText}>Add</Text>
-            </View>
-          </TouchableOpacity>
-        )}
+        ) : null}
 
         <View style={styles.form}>
           <Text style={styles.fieldLabel}>Attendance Code</Text>
