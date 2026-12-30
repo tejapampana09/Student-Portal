@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "com.srmap.studentportal",
-      "versionCode": 14,
+      "versionCode": 15,
       "allowBackup": false,
       "permissions": [
         "android.permission.INTERNET",

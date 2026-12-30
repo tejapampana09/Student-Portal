@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from 'react';
+import { type ComponentRef, useEffect, useMemo, useRef } from 'react';
 import { View } from 'react-native';
+import { BlurTargetView } from 'expo-blur';
 import { usePathname, useRouter, type Href } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,6 +20,7 @@ const PRIMARY_TABS: TabName[] = ['home', 'attendance', 'submit-code', 'timetable
 export function DashboardLayout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const { account } = useStore(session.state);
   const { navigation } = usePreferences();
   const tabs = useMemo(
@@ -36,23 +38,26 @@ export function DashboardLayout() {
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.body, { paddingBottom: navigation === 'bottom' ? 0 : insets.bottom }]}>
-        {navigation === 'sidebar' ? <SideBar tabs={tabs} active={active} onSelect={select} /> : null}
-        <View key={account} style={styles.content}>
-          <Tabs backBehavior="history" tabBar={() => null} screenOptions={{ headerShown: false, lazy: true, freezeOnBlur: true, sceneStyle: styles.scene }}>
-            {TABS.map(({ name, label }) => <Tabs.Screen key={name} name={name} options={{ title: label }} />)}
-          </Tabs>
+      <BlurTargetView ref={blurTargetRef} style={styles.blurTarget}>
+        <View style={[styles.body, { paddingBottom: navigation === 'bottom' ? 0 : insets.bottom }]}>
+          {navigation === 'sidebar' ? <SideBar tabs={tabs} active={active} onSelect={select} /> : null}
+          <View key={account} style={styles.content}>
+            <Tabs backBehavior="history" tabBar={() => null} screenOptions={{ headerShown: false, lazy: true, freezeOnBlur: true, sceneStyle: styles.scene }}>
+              {TABS.map(({ name, label }) => <Tabs.Screen key={name} name={name} options={{ title: label }} />)}
+            </Tabs>
+          </View>
         </View>
-      </View>
+      </BlurTargetView>
       {navigation === 'top' ? <TopBar tabs={tabs} active={active} onSelect={select} /> : null}
-      <DashboardHeader />
-      {navigation === 'bottom' ? <BottomBar tabs={tabs} active={active} onSelect={select} /> : null}
+      <DashboardHeader blurTarget={blurTargetRef} />
+      {navigation === 'bottom' ? <BottomBar tabs={tabs} active={active} onSelect={select} blurTarget={blurTargetRef} /> : null}
     </View>
   );
 }
 
 const styles = createStyles({
   screen: { flex: 1, backgroundColor: UI.bg },
+  blurTarget: { flex: 1 },
   body: { flex: 1, flexDirection: 'row' },
   content: { flex: 1 },
   scene: { backgroundColor: UI.bg }

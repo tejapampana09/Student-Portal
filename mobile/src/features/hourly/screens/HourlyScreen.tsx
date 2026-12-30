@@ -1,18 +1,19 @@
 import { useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useRecord } from '@/records/records';
-import { formatShortDate, monthLabel, weekday } from '@/shared/lib/dates';
+import { describeAge, formatShortDate, monthLabel, weekday } from '@/shared/lib/dates';
 import { createStyles } from '@/shared/lib/scale';
 import { Chips } from '@/shared/ui/Chips';
 import { RecordNote } from '@/shared/ui/RecordNote';
+import { SegmentTabs } from '@/shared/ui/SegmentTabs';
 import { Text } from '@/shared/ui/Text';
-import { ZipPageTitle, ZipSegments } from '@/shared/ui/ZipUI';
+import { RotateCw } from '@/shared/ui/icons';
 import { UI, useChromePadding } from '@/shared/ui/theme';
 import { SummaryCard } from '../components/SummaryCard';
 import { OTHER, STATUSES } from '../lib/statuses';
 
-const ATT_SEGMENTS = [
+const ATT_TABS = [
   { value: 'attendance', label: 'Subjects' },
   { value: 'hourly', label: 'Hourly' },
   { value: 'history', label: 'History' },
@@ -36,15 +37,25 @@ export function HourlyScreen() {
 
   return (
     <ScrollView contentContainerStyle={[styles.content, chrome]} refreshControl={<RefreshControl refreshing={loading && !!report} onRefresh={refresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}>
-      <ZipPageTitle title="Attendance" subtitle="Period-by-period report" savedAt={savedAt} loading={loading} onReload={refresh} />
-      <ZipSegments
-        items={[...ATT_SEGMENTS]}
+      <View style={styles.headerRow}>
+        <View style={styles.headerBlock}>
+          <Text style={styles.title}>Hourly Attendance</Text>
+          <Text style={styles.subtitle}>{savedAt ? `Period-by-period · updated ${describeAge(savedAt)}` : 'Period-by-period report'}</Text>
+        </View>
+        <TouchableOpacity style={styles.reloadBtn} onPress={refresh} disabled={loading} hitSlop={8} accessibilityRole="button" accessibilityLabel="Reload hourly attendance">
+          {loading ? <ActivityIndicator size="small" color={UI.blue} /> : <RotateCw size={15} color="#0F172A" />}
+        </TouchableOpacity>
+      </View>
+
+      <SegmentTabs
+        items={ATT_TABS}
         active="hourly"
         onSelect={route => {
           if (route === 'attendance') router.navigate('/attendance');
           else if (route === 'history') router.navigate('/history');
         }}
       />
+
       <RecordNote empty={!report?.days.length} loading={loading} error={error} emptyText="No daily attendance records are available yet." onRetry={refresh} />
       {report && hasSummary ? <SummaryCard summary={report.summary} /> : null}
       {months.length > 1 ? <Chips options={[{ value: 'all', label: 'All months' }, ...months.map(value => ({ value, label: monthLabel(value) }))]} selected={activeMonth} onSelect={setMonth} /> : null}
@@ -77,14 +88,19 @@ export function HourlyScreen() {
 }
 
 const styles = createStyles({
-  content: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 32, gap: 12 },
-  card: { backgroundColor: UI.surface, borderRadius: 19, borderWidth: 1, borderColor: UI.border, paddingHorizontal: 14, shadowColor: '#193E73', shadowOpacity: 0.04, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  content: { paddingHorizontal: 16, gap: 13 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  headerBlock: { flex: 1, minWidth: 0, gap: 2 },
+  title: { fontSize: 22, fontWeight: '700', color: '#0F172A', letterSpacing: -0.5, lineHeight: 28 },
+  subtitle: { fontSize: 12, color: '#64748B', fontWeight: '400' },
+  reloadBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center' },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 18, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 14 },
   periodBlock: { paddingVertical: 14, gap: 9 },
-  divider: { borderBottomWidth: 1, borderBottomColor: UI.border },
-  dateTitle: { fontSize: 13, fontWeight: '700', color: UI.ink },
+  divider: { borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  dateTitle: { fontSize: 13, fontWeight: '600', color: '#0F172A' },
   pills: { flexDirection: 'row', gap: 5 },
   pillCol: { flex: 1, alignItems: 'center', gap: 4 },
-  pillLabel: { fontSize: 9, fontWeight: '600', color: UI.muted },
-  pillBox: { width: '100%', paddingVertical: 7, borderRadius: 9, backgroundColor: UI.surfaceAlt, alignItems: 'center' },
-  pillText: { fontSize: 11, fontWeight: '800', color: UI.subtle }
+  pillLabel: { fontSize: 9, fontWeight: '500', color: '#64748B' },
+  pillBox: { width: '100%', paddingVertical: 7, borderRadius: 9, backgroundColor: '#F1F5F9', alignItems: 'center' },
+  pillText: { fontSize: 11, fontWeight: '700', color: '#94A3B8' }
 });

@@ -34,7 +34,7 @@ export const UI = {
   track: '#E2E8F0',
 } as const;
 
-export const TOP_BAR_HEIGHT = 60;
+export const TOP_BAR_HEIGHT = 54;
 export const FLOATING_DOCK_CLEARANCE = 92;
 
 export function useChromePadding() {

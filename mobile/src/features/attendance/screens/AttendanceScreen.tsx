@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { peek, reload, useRecord } from '@/records/records';
 import { createStyles } from '@/shared/lib/scale';
 import { RecordNote } from '@/shared/ui/RecordNote';
+import { SegmentTabs } from '@/shared/ui/SegmentTabs';
 import { Text } from '@/shared/ui/Text';
 import { ArrowDown, ArrowUp, ArrowUpDown, Calculator, History, RotateCcw, Sparkles } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
@@ -20,6 +21,11 @@ type Counts = Map<string, { p: number; a: number }>;
 
 const NEXT_SORT: Record<SortOrder, SortOrder> = { default: 'asc', asc: 'desc', desc: 'default' };
 const SORT_LABEL: Record<SortOrder, string> = { default: 'Default', asc: 'Lowest first', desc: 'Highest first' };
+const ATT_TABS = [
+  { value: 'attendance', label: 'Subjects' },
+  { value: 'hourly', label: 'Hourly' },
+  { value: 'history', label: 'History' },
+] as const;
 
 function without(days: DayMap, date: string): DayMap {
   return Object.fromEntries(Object.entries(days).filter(([key]) => key !== date));
@@ -100,6 +106,15 @@ export function AttendanceScreen() {
           <Text style={styles.subtitle}>{rows.length} enrolled subjects · 75% minimum threshold</Text>
         </View>
 
+        <SegmentTabs
+          items={ATT_TABS}
+          active="attendance"
+          onSelect={route => {
+            if (route === 'hourly') router.navigate('/hourly');
+            else if (route === 'history') router.navigate('/history');
+          }}
+        />
+
         <View style={styles.controls}>
           {selected || today ? (
             <TouchableOpacity style={styles.ghostBtn} onPress={reset} accessibilityRole="button">
@@ -151,7 +166,7 @@ export function AttendanceScreen() {
 }
 
 const styles = createStyles({
-  content: { paddingHorizontal: 16, gap: 14 },
+  content: { paddingHorizontal: 16, gap: 13 },
   headerBlock: { gap: 2 },
   title: { fontSize: 22, fontWeight: '700', color: '#0F172A', letterSpacing: -0.5, lineHeight: 28 },
   subtitle: { fontSize: 12, color: '#64748B', fontWeight: '400' },

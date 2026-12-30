@@ -10,9 +10,9 @@ import { TAB_ICONS } from '../lib/tabIcons';
 import type { NavigationProps } from '../types';
 import { MoreFeaturesSheet } from './MoreFeaturesSheet';
 
-const PRIMARY_SET = new Set<TabName>(['home', 'attendance', 'submit-code', 'timetable']);
+const PRIMARY_SET = new Set<TabName>(['home', 'attendance', 'hourly', 'history', 'submit-code', 'timetable']);
 
-export function BottomBar({ tabs, active, onSelect }: NavigationProps) {
+export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProps) {
   const insets = useSafeAreaInsets();
   const [typing, setTyping] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -28,21 +28,24 @@ export function BottomBar({ tabs, active, onSelect }: NavigationProps) {
 
   if (typing) return null;
 
+  const effectiveActive: TabName | null = active === 'hourly' || active === 'history' ? 'attendance' : active;
   const moreActive = moreOpen || (!!active && !PRIMARY_SET.has(active));
 
   return (
     <>
       <View style={[styles.anchor, { bottom: Math.max(insets.bottom, 12) }]} pointerEvents="box-none">
         <BlurView
-          intensity={Platform.OS === 'android' ? 60 : 75}
+          intensity={Platform.OS === 'android' ? 48 : 75}
           tint="light"
-          experimentalBlurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
+          blurReductionFactor={4}
+          blurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
+          blurTarget={blurTarget}
           style={styles.pill}
         >
           <View style={styles.scrim}>
             {tabs.map(({ name, label }) => {
               const Icon = TAB_ICONS[name];
-              const selected = name === active && !moreOpen;
+              const selected = name === effectiveActive && !moreOpen;
               return (
                 <TouchableOpacity
                   key={name}
@@ -52,7 +55,8 @@ export function BottomBar({ tabs, active, onSelect }: NavigationProps) {
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
                 >
-                  <View style={[styles.iconWrap, selected && styles.iconWrapActive]}>
+                  <View style={styles.iconWrap}>
+                    {selected ? <View style={styles.iconActiveBg} /> : null}
                     <Icon size={17} color={selected ? '#FFFFFF' : '#475569'} strokeWidth={selected ? 2.2 : 1.8} />
                   </View>
                   <Text style={[styles.label, selected && styles.labelActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
@@ -69,7 +73,8 @@ export function BottomBar({ tabs, active, onSelect }: NavigationProps) {
               accessibilityRole="button"
               accessibilityLabel="More features"
             >
-              <View style={[styles.iconWrap, moreActive && styles.iconWrapActive]}>
+              <View style={styles.iconWrap}>
+                {moreActive ? <View style={styles.iconActiveBg} /> : null}
                 <MoreHorizontal size={17} color={moreActive ? '#FFFFFF' : '#475569'} strokeWidth={moreActive ? 2.2 : 1.8} />
               </View>
               <Text style={[styles.label, moreActive && styles.labelActive]} numberOfLines={1}>
@@ -87,11 +92,11 @@ export function BottomBar({ tabs, active, onSelect }: NavigationProps) {
 
 const styles = createStyles({
   anchor: { position: 'absolute', left: 14, right: 14, zIndex: 40 },
-  pill: { borderRadius: 999, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.75)', shadowColor: '#0F172A', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 10 },
-  scrim: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', backgroundColor: 'rgba(255,255,255,0.76)', paddingVertical: 7, paddingHorizontal: 8 },
+  pill: { borderRadius: 999, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)', backgroundColor: 'rgba(255,255,255,0.4)', shadowColor: '#0F172A', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 10 },
+  scrim: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', backgroundColor: 'rgba(255,255,255,0.62)', paddingVertical: 7, paddingHorizontal: 8 },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  iconWrap: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  iconWrapActive: { backgroundColor: '#2563EB', shadowColor: '#2563EB', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
+  iconWrap: { width: 34, height: 34, borderRadius: 17, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  iconActiveBg: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 17, backgroundColor: '#2563EB' },
   label: { fontSize: 9.5, fontWeight: '500', color: '#64748B' },
   labelActive: { color: '#2563EB', fontWeight: '700' },
 });

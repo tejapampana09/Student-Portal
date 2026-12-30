@@ -1,17 +1,18 @@
 import { useState } from 'react';
-import { ScrollView, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { describeAge } from '@/shared/lib/dates';
 import { createStyles } from '@/shared/lib/scale';
-import { Plus, RotateCcw } from '@/shared/ui/icons';
+import { Plus, RotateCcw, RotateCw } from '@/shared/ui/icons';
+import { SegmentTabs } from '@/shared/ui/SegmentTabs';
 import { Text } from '@/shared/ui/Text';
-import { ZipPageTitle, ZipSegments } from '@/shared/ui/ZipUI';
 import { UI, useChromePadding } from '@/shared/ui/theme';
 import { GradeSheet } from '../components/GradeSheet';
 import { ProjectionCard } from '../components/ProjectionCard';
 import { SubjectRow } from '../components/SubjectRow';
 import { useCgpaCalculator } from '../hooks/useCgpaCalculator';
 
-const MARKS_SEGMENTS = [
+const EXAM_TABS = [
   { value: 'marks', label: 'Internals' },
   { value: 'past-internals', label: 'Past' },
   { value: 'semester-results', label: 'Results' },
@@ -33,9 +34,20 @@ export function CgpaScreen() {
   return (
     <>
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, chrome]}>
-        <ZipPageTitle title="Marks" subtitle={semesterLabel ? `CGPA Calculator · Sem ${semesterLabel}` : 'CGPA Calculator'} savedAt={savedAt} loading={loading} onReload={refresh} />
-        <ZipSegments
-          items={[...MARKS_SEGMENTS]}
+        <View style={styles.headerRow}>
+          <View style={styles.headerBlock}>
+            <Text style={styles.title}>Exams</Text>
+            <Text style={styles.subtitle}>
+              {semesterLabel ? `CGPA Calculator · Sem ${semesterLabel}` : savedAt ? `CGPA Calculator · updated ${describeAge(savedAt)}` : 'CGPA Calculator'}
+            </Text>
+          </View>
+          <TouchableOpacity style={styles.reloadBtn} onPress={refresh} disabled={loading} hitSlop={8} accessibilityRole="button" accessibilityLabel="Reload CGPA data">
+            {loading ? <ActivityIndicator size="small" color={UI.blue} /> : <RotateCw size={15} color="#0F172A" />}
+          </TouchableOpacity>
+        </View>
+
+        <SegmentTabs
+          items={EXAM_TABS}
           active="cgpa"
           onSelect={route => {
             if (route !== 'cgpa') router.navigate(`/${route}`);
@@ -70,7 +82,7 @@ export function CgpaScreen() {
           <View style={styles.toolRight}>
             {gradedCount > 0 && (
               <TouchableOpacity style={styles.iconBtn} onPress={resetGrades}>
-                <RotateCcw size={15} color="#54678B" strokeWidth={2.5} />
+                <RotateCcw size={15} color="#64748B" strokeWidth={2.3} />
               </TouchableOpacity>
             )}
             {manualMode && (
@@ -106,24 +118,29 @@ export function CgpaScreen() {
 
 const styles = createStyles({
   container: { flex: 1, backgroundColor: UI.bg },
-  content: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 32, gap: 14 },
+  content: { paddingHorizontal: 16, gap: 13 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  headerBlock: { flex: 1, minWidth: 0, gap: 2 },
+  title: { fontSize: 22, fontWeight: '700', color: '#0F172A', letterSpacing: -0.5, lineHeight: 28 },
+  subtitle: { fontSize: 12, color: '#64748B', fontWeight: '400' },
+  reloadBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center' },
   projectionWrap: { marginHorizontal: -14 },
   notice: { backgroundColor: UI.warnBg, borderWidth: 1, borderColor: UI.warnBorder, borderRadius: 14, padding: 12 },
   noticeText: { fontSize: 12, fontWeight: '600', color: UI.warn },
   toolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   toolRight: { flexDirection: 'row', gap: 8 },
-  segment: { flexDirection: 'row', backgroundColor: UI.bgTint, borderRadius: 12, padding: 3 },
-  segmentBtn: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 10 },
-  segmentBtnActive: { backgroundColor: UI.surface, elevation: 1 },
-  segmentText: { fontSize: 12, fontWeight: '700', color: UI.muted },
-  segmentTextActive: { color: UI.blue },
-  iconBtn: { width: 36, height: 36, borderRadius: 12, backgroundColor: UI.surface, borderWidth: 1, borderColor: UI.borderStrong, justifyContent: 'center', alignItems: 'center' },
-  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: UI.blue, paddingHorizontal: 12, height: 36, borderRadius: 12 },
+  segment: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, padding: 3 },
+  segmentBtn: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 9 },
+  segmentBtnActive: { backgroundColor: '#FFFFFF', elevation: 1 },
+  segmentText: { fontSize: 12, fontWeight: '600', color: '#64748B' },
+  segmentTextActive: { color: '#2563EB', fontWeight: '700' },
+  iconBtn: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', justifyContent: 'center', alignItems: 'center' },
+  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#2563EB', paddingHorizontal: 12, height: 36, borderRadius: 12 },
   addBtnText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
   listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 },
-  sectionTitle: { fontSize: 18, fontWeight: '800', color: UI.ink, letterSpacing: -0.4 },
-  sectionMeta: { fontSize: 12, fontWeight: '600', color: UI.muted },
+  sectionTitle: { fontSize: 17, fontWeight: '700', color: '#0F172A', letterSpacing: -0.3 },
+  sectionMeta: { fontSize: 12, fontWeight: '500', color: '#64748B' },
   subjectList: { gap: 10 },
-  empty: { backgroundColor: UI.surface, borderRadius: 19, padding: 22, alignItems: 'center', borderWidth: 1, borderColor: UI.border },
-  emptyText: { fontSize: 13, fontWeight: '600', color: UI.muted }
+  empty: { backgroundColor: '#FFFFFF', borderRadius: 18, padding: 22, alignItems: 'center', borderWidth: 1, borderColor: '#E2E8F0' },
+  emptyText: { fontSize: 13, fontWeight: '500', color: '#64748B' }
 });

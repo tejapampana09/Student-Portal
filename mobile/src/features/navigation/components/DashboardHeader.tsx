@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ComponentRef, type RefObject, useEffect, useState } from 'react';
 import { Animated, Easing, Image, Platform, TouchableOpacity, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
@@ -12,11 +12,15 @@ import { useStore } from '@/shared/lib/store';
 import { Text } from '@/shared/ui/Text';
 import { RefreshCw } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
-import { TOP_BAR_HEIGHT, UI } from '@/shared/ui/theme';
+import { TOP_BAR_HEIGHT } from '@/shared/ui/theme';
 
 const portalLogo = require('@/assets/images/portal-logo.png');
 
-export function DashboardHeader() {
+interface DashboardHeaderProps {
+  blurTarget?: RefObject<ComponentRef<typeof View> | null>;
+}
+
+export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { account, rejected } = useStore(session.state);
@@ -95,9 +99,11 @@ export function DashboardHeader() {
   return (
     <View style={styles.outer} pointerEvents="box-none">
       <BlurView
-        intensity={Platform.OS === 'android' ? 55 : 65}
+        intensity={Platform.OS === 'android' ? 42 : 70}
         tint="light"
-        experimentalBlurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
+        blurReductionFactor={4}
+        blurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
+        blurTarget={blurTarget}
         style={[styles.blur, { paddingTop: insets.top }]}
       >
         <View style={styles.scrim}>
@@ -106,15 +112,18 @@ export function DashboardHeader() {
               <Animated.View style={{ opacity: markPulse }}>
                 <Image source={portalLogo} style={styles.logo} resizeMode="contain" />
               </Animated.View>
-              <Text style={styles.brandText}>
-                SRMAP <Text style={styles.brandAccent}>PORTAL</Text>
-              </Text>
+              <View style={styles.brandStack}>
+                <Text style={styles.brandText}>
+                  SRMAP <Text style={styles.brandAccent}>PORTAL</Text>
+                </Text>
+                <Text style={styles.brandSub}>Student Cockpit</Text>
+              </View>
             </TouchableOpacity>
 
             <View style={styles.actions}>
               <TouchableOpacity style={styles.round} onPress={refreshAll} disabled={renewing} hitSlop={6} accessibilityRole="button" accessibilityLabel="Refresh records">
                 <Animated.View style={{ transform: [{ rotate }] }}>
-                  <RefreshCw size={16} color={UI.muted} />
+                  <RefreshCw size={15} color="#475569" strokeWidth={2} />
                 </Animated.View>
               </TouchableOpacity>
 
@@ -150,22 +159,24 @@ export function DashboardHeader() {
 }
 
 const styles = createStyles({
-  outer: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 40 },
-  blur: { borderBottomWidth: 1, borderBottomColor: 'rgba(15,23,42,0.08)', overflow: 'hidden' },
-  scrim: { backgroundColor: 'rgba(255,255,255,0.72)', paddingHorizontal: 16 },
+  outer: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 40, shadowColor: '#0F172A', shadowOpacity: 0.05, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  blur: { borderBottomWidth: 1, borderBottomColor: 'rgba(15,23,42,0.06)', overflow: 'hidden', backgroundColor: 'rgba(248,250,252,0.45)' },
+  scrim: { backgroundColor: 'rgba(248,250,252,0.52)', paddingHorizontal: 16 },
   bar: { height: TOP_BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  logo: { width: 30, height: 30 },
-  brandText: { fontSize: 15, fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 },
-  brandAccent: { fontSize: 15, fontWeight: '800', color: '#2563EB' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  round: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: 1, borderColor: 'rgba(15,23,42,0.08)', alignItems: 'center', justifyContent: 'center' },
-  avatarRing: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: 'rgba(16,185,129,0.35)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  logo: { width: 29, height: 29 },
+  brandStack: { justifyContent: 'center' },
+  brandText: { fontSize: 14.5, fontWeight: '800', color: '#0F172A', letterSpacing: -0.35, lineHeight: 17 },
+  brandAccent: { fontSize: 14.5, fontWeight: '800', color: '#2563EB' },
+  brandSub: { fontSize: 9, fontWeight: '500', color: '#64748B', letterSpacing: 0.2, lineHeight: 11 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  round: { width: 34, height: 34, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.68)', borderWidth: 1, borderColor: 'rgba(15,23,42,0.07)', alignItems: 'center', justifyContent: 'center' },
+  avatarRing: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: 'rgba(16,185,129,0.28)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   avatarImg: { width: '100%', height: '100%' },
-  avatarFill: { width: '100%', height: '100%', backgroundColor: 'rgba(16,185,129,0.16)', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#059669', fontSize: 12, fontWeight: '700' },
-  syncText: { fontSize: 11, fontWeight: '600', color: '#2563EB', paddingBottom: 6, marginTop: -4 },
-  connectedText: { fontSize: 11, fontWeight: '600', color: '#059669', paddingBottom: 6, marginTop: -4 },
+  avatarFill: { width: '100%', height: '100%', backgroundColor: 'rgba(16,185,129,0.14)', alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: '#047857', fontSize: 11.5, fontWeight: '700' },
+  syncText: { fontSize: 11, fontWeight: '600', color: '#2563EB', paddingBottom: 6, marginTop: -2 },
+  connectedText: { fontSize: 11, fontWeight: '600', color: '#059669', paddingBottom: 6, marginTop: -2 },
   warning: { marginBottom: 8, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
   warningText: { fontSize: 11, fontWeight: '600', color: '#92400E', textAlign: 'center' },
 });

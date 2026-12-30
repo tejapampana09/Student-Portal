@@ -8,8 +8,6 @@ import {
   BookOpen,
   CalendarDays,
   ChevronRight,
-  Clock,
-  History,
   MessageSquareText,
   MoreHorizontal,
   Settings,
@@ -26,17 +24,12 @@ interface MoreFeaturesSheetProps {
   onSelect: (tab: TabName) => void;
 }
 
-const EXAM_ITEMS: { name: TabName; label: string }[] = [
-  { name: 'marks', label: 'Internals' },
-  { name: 'past-internals', label: 'Past Internals' },
-  { name: 'semester-results', label: 'Semester Results' },
-];
+const EXAM_TABS = new Set<TabName>(['marks', 'past-internals', 'semester-results']);
 
-const TOOL_ITEMS: { name: TabName; label: string; Icon: typeof TrendingUp }[] = [
+const MENU_ITEMS: { name: TabName; label: string; Icon: typeof Award; isExams?: boolean }[] = [
+  { name: 'marks', label: 'Exams', Icon: Award, isExams: true },
   { name: 'cgpa', label: 'CGPA Calculator', Icon: TrendingUp },
   { name: 'calendar', label: 'Academic Calendar', Icon: CalendarDays },
-  { name: 'hourly', label: 'Hourly Attendance', Icon: Clock },
-  { name: 'history', label: 'Attendance History', Icon: History },
   { name: 'subjects', label: 'Registered Subjects', Icon: BookOpen },
   { name: 'feedback', label: 'Feedback', Icon: MessageSquareText },
 ];
@@ -63,7 +56,7 @@ export function MoreFeaturesSheet({ visible, active, onClose, onSelect }: MoreFe
               </View>
               <View style={styles.headerText}>
                 <Text style={styles.title}>More Features</Text>
-                <Text style={styles.subtitle}>Exams, CGPA, Calendar, Tools</Text>
+                <Text style={styles.subtitle}>Exams, CGPA, Calendar & Tools</Text>
               </View>
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
@@ -73,33 +66,9 @@ export function MoreFeaturesSheet({ visible, active, onClose, onSelect }: MoreFe
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
             <View style={styles.groupCard}>
-              <View style={[styles.examsBlock, styles.divider]}>
-                <View style={styles.examsHead}>
-                  <Award size={18} color="#2563EB" />
-                  <Text style={styles.rowTitle}>Exams</Text>
-                </View>
-                <View style={styles.subList}>
-                  {EXAM_ITEMS.map(item => {
-                    const selected = active === item.name;
-                    return (
-                      <TouchableOpacity
-                        key={item.name}
-                        style={[styles.subRow, selected && styles.activeRow]}
-                        activeOpacity={0.75}
-                        onPress={() => pick(item.name)}
-                        accessibilityRole="button"
-                      >
-                        <Text style={[styles.subLabel, selected && styles.activeText]}>{item.label}</Text>
-                        <ChevronRight size={15} color={selected ? '#FFFFFF' : '#94A3B8'} />
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {TOOL_ITEMS.map(({ name, label, Icon }, idx) => {
-                const selected = active === name;
-                const last = idx === TOOL_ITEMS.length - 1;
+              {MENU_ITEMS.map(({ name, label, Icon, isExams }, idx) => {
+                const selected = isExams ? !!active && EXAM_TABS.has(active) : active === name;
+                const last = idx === MENU_ITEMS.length - 1;
                 return (
                   <TouchableOpacity
                     key={name}
@@ -108,7 +77,7 @@ export function MoreFeaturesSheet({ visible, active, onClose, onSelect }: MoreFe
                     onPress={() => pick(name)}
                     accessibilityRole="button"
                   >
-                    <Icon size={18} color={selected ? '#FFFFFF' : '#475569'} />
+                    <Icon size={18} color={selected ? '#FFFFFF' : isExams ? '#2563EB' : '#475569'} />
                     <Text style={[styles.rowTitleFlex, selected && styles.activeText]}>{label}</Text>
                     <ChevronRight size={16} color={selected ? '#FFFFFF' : '#94A3B8'} />
                   </TouchableOpacity>
@@ -148,15 +117,8 @@ const styles = createStyles({
   body: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, gap: 12 },
   groupCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' },
   divider: { borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  examsBlock: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 },
-  examsHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
-  subList: { paddingLeft: 26, gap: 2 },
-  subRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, paddingHorizontal: 10, borderRadius: 12 },
-  subLabel: { fontSize: 13, fontWeight: '500', color: '#64748B' },
   toolRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
-  rowTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
   rowTitleFlex: { flex: 1, fontSize: 14, fontWeight: '600', color: '#0F172A' },
-  activeRow: { backgroundColor: '#2563EB' },
   activeRowTool: { backgroundColor: '#2563EB' },
   activeText: { color: '#FFFFFF', fontWeight: '700' },
   shortcuts: { flexDirection: 'row', gap: 10 },

@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { PastInternalRow } from '@/portal/types';
 import { useRecord } from '@/records/records';
+import { describeAge } from '@/shared/lib/dates';
 import { createStyles } from '@/shared/lib/scale';
 import { Chips } from '@/shared/ui/Chips';
 import { RecordNote } from '@/shared/ui/RecordNote';
+import { SegmentTabs } from '@/shared/ui/SegmentTabs';
 import { Text } from '@/shared/ui/Text';
-import { ZipPageTitle, ZipSegments } from '@/shared/ui/ZipUI';
+import { RotateCw } from '@/shared/ui/icons';
 import { UI, useChromePadding } from '@/shared/ui/theme';
 
 interface Group {
@@ -19,7 +21,7 @@ interface Group {
   rows: PastInternalRow[];
 }
 
-const MARKS_SEGMENTS = [
+const EXAM_TABS = [
   { value: 'marks', label: 'Internals' },
   { value: 'past-internals', label: 'Past' },
   { value: 'semester-results', label: 'Results' },
@@ -57,14 +59,24 @@ export function PastInternalsScreen() {
 
   return (
     <ScrollView contentContainerStyle={[styles.content, chrome]} refreshControl={<RefreshControl refreshing={loading && !!marks.value} onRefresh={refresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}>
-      <ZipPageTitle title="Marks" subtitle="Past internal assessments" savedAt={marks.savedAt} loading={loading} onReload={refresh} />
-      <ZipSegments
-        items={[...MARKS_SEGMENTS]}
+      <View style={styles.headerRow}>
+        <View style={styles.headerBlock}>
+          <Text style={styles.title}>Exams</Text>
+          <Text style={styles.subtitle}>{marks.savedAt ? `Past internals · updated ${describeAge(marks.savedAt)}` : 'Past internal assessments'}</Text>
+        </View>
+        <TouchableOpacity style={styles.reloadBtn} onPress={refresh} disabled={loading} hitSlop={8} accessibilityRole="button" accessibilityLabel="Reload past internals">
+          {loading ? <ActivityIndicator size="small" color={UI.blue} /> : <RotateCw size={15} color="#0F172A" />}
+        </TouchableOpacity>
+      </View>
+
+      <SegmentTabs
+        items={EXAM_TABS}
         active="past-internals"
         onSelect={route => {
           if (route !== 'past-internals') router.navigate(`/${route}`);
         }}
       />
+
       {options.length ? <Chips options={options.map(({ id, name }) => ({ value: id, label: name }))} selected={semester} onSelect={setChosen} /> : null}
       <RecordNote empty={!groups.length} loading={loading} error={semesters.error ?? marks.error} emptyText="No past internal marks for this semester." onRetry={refresh} />
       {groups.length ? (
@@ -75,8 +87,8 @@ export function PastInternalsScreen() {
               <View key={item.id} style={idx < groups.length - 1 && styles.divider}>
                 <TouchableOpacity style={styles.row} activeOpacity={0.75} onPress={() => setOpen(expanded ? null : item.id)} accessibilityRole="button" accessibilityState={{ expanded }}>
                   <View style={styles.names}>
-                    <Text style={styles.name}>{item.description}</Text>
                     <Text style={styles.code}>{item.code}</Text>
+                    <Text style={styles.name}>{item.description}</Text>
                   </View>
                   <Text style={styles.total}>{Number(item.obtained.toFixed(2))} / {Number(item.max.toFixed(2))}</Text>
                   <Text style={styles.plus}>{expanded ? '−' : '+'}</Text>
@@ -101,17 +113,22 @@ export function PastInternalsScreen() {
 }
 
 const styles = createStyles({
-  content: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28, gap: 14 },
-  card: { backgroundColor: UI.surface, borderRadius: 19, borderWidth: 1, borderColor: UI.border, paddingHorizontal: 16, shadowColor: '#193E73', shadowOpacity: 0.04, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
-  divider: { borderBottomWidth: 1, borderBottomColor: UI.border },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 15 },
+  content: { paddingHorizontal: 16, gap: 13 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  headerBlock: { flex: 1, minWidth: 0, gap: 2 },
+  title: { fontSize: 22, fontWeight: '700', color: '#0F172A', letterSpacing: -0.5, lineHeight: 28 },
+  subtitle: { fontSize: 12, color: '#64748B', fontWeight: '400' },
+  reloadBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center' },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 18, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 16 },
+  divider: { borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14 },
   names: { flex: 1, minWidth: 0 },
-  name: { fontSize: 14, fontWeight: '600', color: UI.ink },
-  code: { fontSize: 11, fontWeight: '500', color: UI.muted, marginTop: 2 },
-  total: { fontSize: 13, fontWeight: '800', color: UI.blue },
-  plus: { fontSize: 17, fontWeight: '600', color: UI.blue, width: 16, textAlign: 'center' },
+  code: { fontSize: 10, fontFamily: 'monospace', color: '#64748B', letterSpacing: 0.4, textTransform: 'uppercase' },
+  name: { fontSize: 13.5, fontWeight: '600', color: '#0F172A', marginTop: 1 },
+  total: { fontSize: 13, fontWeight: '700', color: '#2563EB' },
+  plus: { fontSize: 17, fontWeight: '600', color: '#2563EB', width: 16, textAlign: 'center' },
   parts: { paddingBottom: 14, gap: 8 },
   part: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  partName: { flex: 1, fontSize: 13, color: UI.muted, fontWeight: '500' },
-  partMark: { fontSize: 13, color: UI.ink, fontWeight: '700' }
+  partName: { flex: 1, fontSize: 12.5, color: '#64748B', fontWeight: '500' },
+  partMark: { fontSize: 12.5, color: '#0F172A', fontWeight: '700' }
 });

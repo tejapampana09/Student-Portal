@@ -45,13 +45,13 @@ export function SummaryCard({ summary }: { summary: HourlySummary }) {
 }
 
 const styles = createStyles({
-  summary: { backgroundColor: '#FFF', borderRadius: 16, borderWidth: 1, borderColor: '#EAF1FF', padding: 16, gap: 12 },
-  percentage: { fontSize: 20, fontWeight: '900', color: '#12213F' },
+  summary: { backgroundColor: '#FFFFFF', borderRadius: 18, borderWidth: 1, borderColor: '#E2E8F0', padding: 16, gap: 12 },
+  percentage: { fontSize: 19, fontWeight: '700', color: '#0F172A', letterSpacing: -0.3 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' },
   stat: { alignItems: 'center' },
-  statValue: { fontSize: 16, fontWeight: '800', color: '#12213F' },
-  statLabel: { fontSize: 10, fontWeight: '700', color: '#78869C' },
-  toggle: { fontSize: 12, fontWeight: '700', color: '#2563EB' },
+  statValue: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
+  statLabel: { fontSize: 10, fontWeight: '500', color: '#64748B' },
+  toggle: { fontSize: 12, fontWeight: '600', color: '#2563EB' },
   breakdown: { gap: 4 },
-  breakdownText: { fontSize: 12, color: '#61718C', lineHeight: 18 }
+  breakdownText: { fontSize: 12, color: '#64748B', lineHeight: 18 }
 });
