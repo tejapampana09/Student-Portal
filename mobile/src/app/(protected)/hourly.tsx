@@ -1,0 +1,1 @@
+export { HourlyScreen as default } from '@/features/hourly/screens/HourlyScreen';

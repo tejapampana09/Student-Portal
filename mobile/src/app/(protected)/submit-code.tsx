@@ -1,0 +1,1 @@
+export { AttendanceCodeScreen as default } from '@/features/attendance-code/screens/AttendanceCodeScreen';

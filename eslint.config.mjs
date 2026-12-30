@@ -11,6 +11,6 @@ export default [
     },
   },
   {
-    ignores: [".next/**", "node_modules/**", "public/**", "scripts/**", "dist/**", "scratch/**"],
+    ignores: [".next/**", "node_modules/**", "public/**", "scripts/**", "dist/**", "scratch/**", "mobile/**"],
   },
 ];

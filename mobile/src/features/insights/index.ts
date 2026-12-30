@@ -1,0 +1,1 @@
+export { isOwner } from './lib/owner';

@@ -1,0 +1,56 @@
+{
+  "expo": {
+    "name": "Student Portal",
+    "slug": "student-portal",
+    "version": "1.1.1",
+    "platforms": ["android", "ios"],
+    "orientation": "portrait",
+    "icon": "./src/assets/images/icon.png",
+    "scheme": "studentportal",
+    "ios": {
+      "bundleIdentifier": "com.srmap.studentportal",
+      "buildNumber": "13",
+      "supportsTablet": true,
+      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
+    },
+    "android": {
+      "package": "com.srmap.studentportal",
+      "versionCode": 13,
+      "allowBackup": false,
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.ACCESS_ADSERVICES_AD_ID",
+        "android.permission.ACCESS_ADSERVICES_ATTRIBUTION"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#090D16",
+        "foregroundImage": "./src/assets/images/android-icon-foreground.png"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      ["expo-notifications", { "icon": "./src/assets/images/splash-icon.png", "color": "#195BE2" }],
+      ["expo-secure-store", { "configureAndroidBackup": false, "faceIDPermission": false }],
+      ["expo-splash-screen", { "image": "./src/assets/images/splash-icon.png", "imageWidth": 96, "resizeMode": "contain", "backgroundColor": "#F2F6FF" }],
+      ["expo-build-properties", {
+        "android": { "buildArchs": ["armeabi-v7a", "arm64-v8a"], "enableMinifyInReleaseBuilds": true, "enableShrinkResourcesInReleaseBuilds": true },
+        "ios": { "useFrameworks": "dynamic" }
+      }],
+      "./plugins/withPortalCertificate",
+      "./plugins/withReleaseSigning"
+    ],
+    "experiments": { "typedRoutes": true, "reactCompiler": true }
+  }
+}

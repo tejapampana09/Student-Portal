@@ -1,0 +1,1 @@
+export { CgpaScreen as default } from '@/features/results/screens/CgpaScreen';

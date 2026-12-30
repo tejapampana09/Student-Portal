@@ -1,0 +1,1 @@
+export { MarksScreen as default } from '@/features/marks/screens/MarksScreen';

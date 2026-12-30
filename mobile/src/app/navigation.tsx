@@ -1,0 +1,1 @@
+export { NavigationScreen as default } from '@/features/navigation/screens/NavigationScreen';
