@@ -13,14 +13,14 @@ import { useTheme } from "@/context/ThemeContext";
 import { Textarea } from "@/components/ui/textarea";
 import WarningPopup from "@/components/ui/warningBox";
 import { useStudentData } from "@/context/StudentContext";
-import PortalConnections from "@/components/page/settings/PortalConnections";
-import ReportIssue from "@/components/page/settings/ReportIssue";
+import PortalConnections from "@/features/settings/components/PortalConnections";
+import ReportIssue from "@/features/settings/components/ReportIssue";
 import { useLocalStorageContext } from "@/context/LocalStorageContext";
 import { useIsMobile } from "@/hooks/utils/useMobile";
 import { handleRegNumberChange } from "@/shared/utils/functions";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sun, Moon, Database, Lock, User, Calendar, Clock, Hash, Expand, Shrink, ChevronDown, ChevronUp, RefreshCw, Trash2, Flag, LayoutDashboard, Fingerprint, CalendarDays, CheckSquare, Sunrise, Check } from "lucide-react";
-import NotificationPreferencesCard from "@/components/page/settings/NotificationPreferencesCard";
+import NotificationPreferencesCard from "@/features/settings/components/NotificationPreferencesCard";
 
 const FIELD_META: Record<string, { label: string; icon: React.ReactNode; sensitive?: boolean }> = {
   username: { label: "Username", icon: <User className="h-3.5 w-3.5" /> },

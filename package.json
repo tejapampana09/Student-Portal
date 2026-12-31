@@ -7,8 +7,8 @@
     "build": "next build --webpack",
     "start": "PORT=3000 next start",
     "lint": "eslint .",
-    "test:mcp": "node --test scripts/test-mcp.mjs",
-    "faculty": "cd scripts/faculty && node convertFacultyExcelToJson.js"
+    "test:mcp": "node --test tests/integration/mcp.test.mjs",
+    "faculty": "node scripts/faculty/convertFacultyExcelToJson.js"
   },
   "dependencies": {
     "@google/genai": "^2.18.0",

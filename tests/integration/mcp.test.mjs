@@ -60,8 +60,8 @@ test("Student Portal OAuth and MCP over HTTP", { timeout: 240000 }, async t => {
   });
   await once(database, "spawn");
   const jiti = createJiti(import.meta.url, { alias: { "@": resolve("src") } });
-  const { useMongo } = await jiti.import("../src/lib/database/useMongo.ts");
-  const { createAuthSession, encryptData } = await jiti.import("../src/server/utils/functions.ts");
+  const { useMongo } = await jiti.import("../../src/lib/database/useMongo.ts");
+  const { createAuthSession, encryptData } = await jiti.import("../../src/server/utils/functions.ts");
   connection = await useMongo();
   const db = connection.db("college_db");
   web = spawn(process.execPath, [".next/standalone/server.js"], { stdio: "inherit" });

@@ -3,10 +3,10 @@ import { AccessibilityInfo, AppState, Pressable, StyleSheet, useWindowDimensions
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { APP_NAME } from '../config/app';
+import { APP_NAME } from '@/shared/config/app';
 import { ease, INTRO_MS, projectMark } from '../lib/portalMark';
-import { scaleFor } from '../lib/scale';
-import { Text } from './Text';
+import { scaleFor } from '@/shared/lib/scale';
+import { Text } from '@/shared/ui/Text';
 
 // Static lighting is drawn once, independently of the moving geometry.
 const Sky = memo(function Sky({ dark }: { dark: boolean }) {

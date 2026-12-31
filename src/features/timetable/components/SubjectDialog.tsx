@@ -2,8 +2,8 @@
 import * as React from "react"
 import { Badge } from "@/components/ui/badge"
 import { MapPin } from "lucide-react"
-import AttendanceCard from "@/components/page/attendance/AttendanceCard"
-import type { AttendanceShape } from "@/hooks/timetable/useSubjectMaps"
+import AttendanceCard from "@/features/attendance/components/AttendanceCard"
+import type { AttendanceShape } from "@/shared/utils/attendance"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogWindowClose } from "@/components/ui/dialog"
 
 export interface SubjectDialogProps {

@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import SessionCard from "@/components/utils/SessionCard";
 import { isValidComment } from "@/validators/srmapi/feedback";
 import { useSessionValidator } from "@/hooks/auth/useSessionValidator";
-import FeedbackInfoDialog from "@/components/page/feedback/InfoDialog";
+import FeedbackInfoDialog from "@/features/feedback/components/InfoDialog";
 import { useLocalStorageContext } from "@/context/LocalStorageContext";
 import { RefreshCw, Info, Sparkles, CheckCircle2, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";

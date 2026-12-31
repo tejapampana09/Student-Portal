@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { AttendanceShape } from "@/shared/utils/attendance";
 
 interface RawAttendance {
   subject_code: string;
@@ -15,18 +16,6 @@ interface RawAttendance {
 interface RawSubject {
   code: string;
   name: string;
-}
-
-export interface AttendanceShape {
-  subject_code: string;
-  subject_name: string;
-  attended: number;
-  conducted: number;
-  od_ml_taken: number;
-  od_ml_percentage: number;
-  present_percentage: number;
-  percentage: number;
-  absent: number;
 }
 
 export function useSubjectMaps(

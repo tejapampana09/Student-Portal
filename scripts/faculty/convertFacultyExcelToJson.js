@@ -2,8 +2,8 @@ const fs = require("fs");
 const path = require("path");
 const XLSX = require("xlsx");
 
-const excelPath = path.join(process.cwd(), "faculty.xlsx");
-const jsonDir = path.join(process.cwd(), "../../src", "static");
+const excelPath = path.join(__dirname, "faculty.xlsx");
+const jsonDir = path.join(__dirname, "../../src", "static");
 const jsonPath = path.join(jsonDir, "faculty.json");
 
 if (!fs.existsSync(excelPath)) {

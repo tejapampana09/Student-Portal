@@ -15,7 +15,7 @@ import {
 import { session } from '@/portal/client';
 import { startAnalytics, trackScreen } from '@/shared/lib/analytics';
 import { useStore } from '@/shared/lib/store';
-import { PortalIntro } from '@/shared/ui/PortalIntro';
+import { PortalIntro } from '@/features/intro/components/PortalIntro';
 import { ToastHost } from '@/shared/ui/toast';
 import { usePreferences } from '@/storage/preferences';
 

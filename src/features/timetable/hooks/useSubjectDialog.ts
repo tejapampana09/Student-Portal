@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AttendanceShape } from "@/hooks/timetable/useSubjectMaps";
+import type { AttendanceShape } from "@/shared/utils/attendance";
 
 type SelectedSubject = {
   code: string;

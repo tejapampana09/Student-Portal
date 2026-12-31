@@ -1,9 +1,9 @@
 "use client";
 import { useState, useEffect } from "react";
-import { CodingStreakCard } from "@/components/page/career/CodingStreakCard";
-import { StriverA2ZPracticeCard } from "@/components/page/career/StriverA2ZPracticeCard";
-import { PlacementEligibilityCard } from "@/components/page/career/PlacementEligibilityCard";
-import { CourseraTrackerCard, CourseraCourse } from "@/components/page/career/CourseraTrackerCard";
+import { CodingStreakCard } from "@/features/career/components/CodingStreakCard";
+import { StriverA2ZPracticeCard } from "@/features/career/components/StriverA2ZPracticeCard";
+import { PlacementEligibilityCard } from "@/features/career/components/PlacementEligibilityCard";
+import { CourseraTrackerCard, CourseraCourse } from "@/features/career/components/CourseraTrackerCard";
 import API from "@/lib/api/axiosClient";
 import { Briefcase, Loader2 } from "lucide-react";
 
