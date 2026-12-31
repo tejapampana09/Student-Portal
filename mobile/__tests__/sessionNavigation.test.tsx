@@ -27,7 +27,7 @@ jest.mock('@/shared/ui/toast', () => ({ ToastHost: () => null }));
 jest.mock('@/shared/lib/analytics', () => ({ startAnalytics: jest.fn(), trackScreen: jest.fn() }));
 const mockPreferences = { startPage: 'last', lastPage: 'marks' };
 jest.mock('@/storage/preferences', () => ({
-  usePreferences: () => ({ theme: 'light', navigation: 'bottom', biometricLock: false }),
+  usePreferences: () => ({ theme: 'light', navigation: 'bottom', biometricLock: false, shakeToCapture: false }),
   getPreferences: () => mockPreferences,
   setPreferences: (update: Partial<typeof mockPreferences>) => Object.assign(mockPreferences, update),
 }));
@@ -37,6 +37,11 @@ jest.mock('@/features/navigation/components/TopBar', () => ({ TopBar: () => null
 jest.mock('@/features/navigation/components/SideBar', () => ({ SideBar: () => null }));
 jest.mock('@/shared/ui/BiometricGate', () => ({ BiometricGate: () => null }));
 jest.mock('@/shared/lib/homeWidget', () => ({ pushWidgetSnapshot: jest.fn() }));
+jest.mock('@/shared/lib/quickTools', () => ({
+  setShakeCaptureEnabled: jest.fn(),
+  subscribeShakeCapture: () => () => {},
+  setAndroidAlarm: jest.fn(),
+}));
 jest.mock('@/records/records', () => ({
   useRecord: () => ({ value: undefined, savedAt: 0, loading: false, error: null, refresh: async () => {} }),
 }));

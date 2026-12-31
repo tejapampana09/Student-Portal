@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Keyboard, RefreshControl, ScrollView, TouchableOpacity, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, RefreshControl, ScrollView, type TextInput as NativeTextInput, TouchableOpacity, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AddAccountDialog } from '@/features/account';
 import { session } from '@/portal/client';
 import { toPortalError } from '@/portal/http/errors';
@@ -22,6 +22,8 @@ type MultiResult = { username: string; success: boolean; message: string };
 
 export function AttendanceCodeScreen() {
   const chrome = useChromePadding();
+  const { autofocus } = useLocalSearchParams<{ autofocus?: string }>();
+  const codeInputRef = useRef<ComponentRef<typeof NativeTextInput> | null>(null);
   const { account: activeAccount } = useStore(session.state);
   const today = useRecord('today');
   const [code, setCode] = useState('');
@@ -44,6 +46,15 @@ export function AttendanceCodeScreen() {
       });
     }, [])
   );
+
+  // Open keyboard automatically when triggered from Android Quick Settings Tile or Shake-to-Capture.
+  useEffect(() => {
+    if (!autofocus) return;
+    const id = setTimeout(() => {
+      codeInputRef.current?.focus();
+    }, 240);
+    return () => clearTimeout(id);
+  }, [autofocus]);
 
   const selectedTargets = useMemo(
     () => savedAccounts.filter(acc => selectedUsernames.some(name => sameAccount(name, acc.username))),
@@ -258,6 +269,7 @@ export function AttendanceCodeScreen() {
         <View style={styles.form}>
           <Text style={styles.fieldLabel}>ATTENDANCE CODE</Text>
           <TextInput
+            ref={codeInputRef}
             style={styles.codeInput}
             value={code}
             onChangeText={handleChange}

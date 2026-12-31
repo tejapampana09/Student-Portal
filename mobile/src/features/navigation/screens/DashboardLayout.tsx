@@ -9,6 +9,7 @@ import { session } from '@/portal/client';
 import { useRecord } from '@/records/records';
 import { isTab, TABS, type TabName } from '@/shared/config/tabs';
 import { pushWidgetSnapshot } from '@/shared/lib/homeWidget';
+import { setShakeCaptureEnabled, subscribeShakeCapture } from '@/shared/lib/quickTools';
 import { createStyles } from '@/shared/lib/scale';
 import { useStore } from '@/shared/lib/store';
 import { BiometricGate } from '@/shared/ui/BiometricGate';
@@ -27,7 +28,7 @@ export function DashboardLayout() {
   const insets = useSafeAreaInsets();
   const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const { account } = useStore(session.state);
-  const { navigation, theme, biometricLock } = usePreferences();
+  const { navigation, theme, biometricLock, shakeToCapture } = usePreferences();
   const schedule = useRecord('schedule');
   const attendance = useRecord('attendance');
   const isDark = theme === 'dark';
@@ -42,6 +43,19 @@ export function DashboardLayout() {
   useEffect(() => {
     if (active) setPreferences({ lastPage: active });
   }, [active]);
+
+  // Foreground-only accelerometer listener: double shake jumps straight to Capture with keyboard open.
+  useEffect(() => {
+    setShakeCaptureEnabled(shakeToCapture);
+    if (!shakeToCapture) return () => setShakeCaptureEnabled(false);
+    const unsubscribe = subscribeShakeCapture(() => {
+      router.navigate({ pathname: '/submit-code', params: { autofocus: String(Date.now()) } } as Href);
+    });
+    return () => {
+      unsubscribe();
+      setShakeCaptureEnabled(false);
+    };
+  }, [router, shakeToCapture]);
 
   // Keep Android home screen widget fresh whenever attendance or timetable updates.
   useEffect(() => {

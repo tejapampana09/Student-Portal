@@ -17,6 +17,8 @@ export interface Preferences {
   theme: AppTheme;
   attendanceAlerts: boolean;
   biometricLock: boolean;
+  shakeToCapture: boolean;
+  alarmLeadMinutes: number;
 }
 
 const defaults: Preferences = {
@@ -28,6 +30,8 @@ const defaults: Preferences = {
   theme: 'light',
   attendanceAlerts: true,
   biometricLock: false,
+  shakeToCapture: true,
+  alarmLeadMinutes: 75,
 };
 const NAVIGATIONS: Navigation[] = ['bottom', 'top', 'sidebar'];
 const THEMES: AppTheme[] = ['light', 'dark'];

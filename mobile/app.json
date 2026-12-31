@@ -3,7 +3,10 @@
     "name": "Student Portal",
     "slug": "student-portal",
     "version": "1.1.1",
-    "platforms": ["android", "ios"],
+    "platforms": [
+      "android",
+      "ios"
+    ],
     "orientation": "portrait",
     "icon": "./src/assets/images/icon.png",
     "scheme": "studentportal",
@@ -11,18 +14,21 @@
       "bundleIdentifier": "com.srmap.studentportal",
       "buildNumber": "13",
       "supportsTablet": true,
-      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.srmap.studentportal",
-      "versionCode": 25,
+      "versionCode": 26,
       "allowBackup": false,
       "permissions": [
         "android.permission.INTERNET",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.VIBRATE",
         "android.permission.RECEIVE_BOOT_COMPLETED",
-        "android.permission.USE_BIOMETRIC"
+        "android.permission.USE_BIOMETRIC",
+        "com.android.permission.SET_ALARM"
       ],
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -41,17 +47,54 @@
       "expo-router",
       "expo-status-bar",
       "expo-font",
-      ["expo-notifications", { "icon": "./src/assets/images/splash-icon.png", "color": "#195BE2" }],
-      ["expo-secure-store", { "configureAndroidBackup": false, "faceIDPermission": false }],
-      ["expo-splash-screen", { "image": "./src/assets/images/splash-icon.png", "imageWidth": 96, "resizeMode": "contain", "backgroundColor": "#F2F6FF" }],
-      ["expo-build-properties", {
-        "android": { "buildArchs": ["armeabi-v7a", "arm64-v8a"], "enableMinifyInReleaseBuilds": true, "enableShrinkResourcesInReleaseBuilds": true },
-        "ios": { "useFrameworks": "dynamic" }
-      }],
+      [
+        "expo-notifications",
+        {
+          "icon": "./src/assets/images/splash-icon.png",
+          "color": "#195BE2"
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false,
+          "faceIDPermission": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./src/assets/images/splash-icon.png",
+          "imageWidth": 96,
+          "resizeMode": "contain",
+          "backgroundColor": "#F2F6FF"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "buildArchs": [
+              "armeabi-v7a",
+              "arm64-v8a"
+            ],
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          },
+          "ios": {
+            "useFrameworks": "dynamic"
+          }
+        }
+      ],
       "./plugins/withPortalCertificate",
       "./plugins/withReleaseSigning",
-      "./plugins/withHomeWidget"
+      "./plugins/withHomeWidget",
+      "./plugins/withQuickTools",
+      "expo-sharing"
     ],
-    "experiments": { "typedRoutes": true, "reactCompiler": true }
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
   }
 }

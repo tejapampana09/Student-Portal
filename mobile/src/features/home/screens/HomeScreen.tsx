@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { parsePeriod } from '@/portal/period';
@@ -7,10 +7,11 @@ import { describeAge } from '@/shared/lib/dates';
 import { createStyles } from '@/shared/lib/scale';
 import { Text } from '@/shared/ui/Text';
 import { toneFor, ZipSubjectHero } from '@/shared/ui/ZipUI';
-import { BookOpen, CalendarDays, ChevronRight, GraduationCap, MapPin } from '@/shared/ui/icons';
+import { BookOpen, CalendarDays, ChevronRight, GraduationCap, MapPin, Sparkles } from '@/shared/ui/icons';
 import { UI, useChromePadding } from '@/shared/ui/theme';
 import { DAYS, findDay, SLOTS, todayName } from '@/features/timetable';
 import { getHolidayForDate, getNextHoliday } from '@/features/calendar';
+import { buildWrappedStats, WrappedStoryModal } from '@/features/wrapped';
 
 function parseSlotMinutes(slot: string): { start: number; end: number; label: string; period: string; endLabel: string } {
   const toMin = (t: string) => {
@@ -47,6 +48,8 @@ export function HomeScreen() {
   const attendance = useRecord('attendance');
   const schedule = useRecord('schedule');
   const results = useRecord('results');
+  const marks = useRecord('marks');
+  const [wrappedOpen, setWrappedOpen] = useState(false);
 
   const now = new Date();
   const hour = now.getHours();
@@ -67,6 +70,15 @@ export function HomeScreen() {
   };
 
   const subjects = useMemo(() => attendance.value ?? [], [attendance.value]);
+  const wrappedStats = useMemo(
+    () => buildWrappedStats({
+      attendance: attendance.value,
+      marks: marks.value,
+      results: results.value,
+      profile: profile.value,
+    }),
+    [attendance.value, marks.value, results.value, profile.value]
+  );
   const heroSubjects = useMemo(
     () =>
       subjects.map(row => {
@@ -111,6 +123,7 @@ export function HomeScreen() {
   const hasTimetable = timetable.length > 0 && DAYS.includes(today as (typeof DAYS)[number]);
 
   return (
+    <>
     <ScrollView
       contentContainerStyle={[styles.content, chrome]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}
@@ -151,6 +164,30 @@ export function HomeScreen() {
           <ChevronRight size={16} color="#8C9AB1" />
         </TouchableOpacity>
       </View>
+
+      <TouchableOpacity
+        style={styles.wrappedCard}
+        activeOpacity={0.85}
+        onPress={() => setWrappedOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Open Semester Wrapped story"
+      >
+        <View style={styles.wrappedIcon}>
+          <Sparkles size={20} color="#FDE68A" />
+        </View>
+        <View style={styles.wrappedText}>
+          <Text style={styles.wrappedEyebrow}>STORY RECAP</Text>
+          <Text style={styles.wrappedTitle}>Semester Wrapped</Text>
+          <Text style={styles.wrappedSub} numberOfLines={1}>
+            {wrappedStats.totalConducted > 0
+              ? `${wrappedStats.estimatedHours} hrs survived · Tap to play & share`
+              : 'Tap to preview your animated semester story'}
+          </Text>
+        </View>
+        <View style={styles.wrappedPlay}>
+          <Text style={styles.wrappedPlayText}>Play</Text>
+        </View>
+      </TouchableOpacity>
 
       <View style={styles.sectionHead}>
         <Text style={styles.sectionTitle}>Today’s classes</Text>
@@ -272,6 +309,8 @@ export function HomeScreen() {
         <Text style={styles.fine}>Attendance · {describeAge(attendance.savedAt)}</Text>
       ) : null}
     </ScrollView>
+    <WrappedStoryModal visible={wrappedOpen} stats={wrappedStats} onClose={() => setWrappedOpen(false)} />
+    </>
   );
 }
 
@@ -287,6 +326,14 @@ const styles = createStyles({
   statText: { flex: 1, minWidth: 0 },
   statLabel: { fontSize: 11, fontWeight: '600', color: UI.muted },
   statValue: { fontSize: 20, fontWeight: '800', color: UI.ink, marginTop: 1 },
+  wrappedCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#1E1B4B', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(129,140,248,0.45)', paddingVertical: 14, paddingHorizontal: 14, shadowColor: '#1E1B4B', shadowOpacity: 0.22, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 4 },
+  wrappedIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: 'rgba(253,230,138,0.16)', borderWidth: 1, borderColor: 'rgba(253,230,138,0.32)', alignItems: 'center', justifyContent: 'center' },
+  wrappedText: { flex: 1, minWidth: 0, gap: 1 },
+  wrappedEyebrow: { fontSize: 9.5, fontWeight: '700', color: '#93C5FD', letterSpacing: 1.2 },
+  wrappedTitle: { fontSize: 15.5, fontWeight: '800', color: '#FFFFFF', lineHeight: 20 },
+  wrappedSub: { fontSize: 11.5, fontWeight: '500', color: 'rgba(226,232,240,0.82)' },
+  wrappedPlay: { paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999, backgroundColor: '#FFFFFF' },
+  wrappedPlayText: { fontSize: 12, fontWeight: '800', color: '#1E1B4B' },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, marginBottom: -2 },
   sectionTitle: { fontSize: 19, fontWeight: '800', color: UI.ink, letterSpacing: -0.5 },
   link: { flexDirection: 'row', alignItems: 'center', gap: 2 },

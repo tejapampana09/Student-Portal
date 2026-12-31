@@ -8,8 +8,12 @@ import { createStyles } from '@/shared/lib/scale';
 import { BottomSheet } from '@/shared/ui/BottomSheet';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text } from '@/shared/ui/Text';
-import { CalendarDays, ChevronLeft, ChevronRight, MapPin } from '@/shared/ui/icons';
+import { AlarmClock, CalendarDays, ChevronLeft, ChevronRight, MapPin } from '@/shared/ui/icons';
+import { toast } from '@/shared/ui/toast';
 import { UI, useChromePadding } from '@/shared/ui/theme';
+import { setAndroidAlarm } from '@/shared/lib/quickTools';
+import { usePreferences } from '@/storage/preferences';
+import { planTomorrowAlarm } from '../lib/smartAlarm';
 import { DAYS, findDay, SLOTS, todayName } from '../lib/timetable';
 
 type Selected = { code: string; name: string; venue: string; day: string; slot: string };
@@ -32,6 +36,7 @@ export function TimetableScreen() {
   const chrome = useChromePadding();
   const schedule = useRecord('schedule');
   const { value: attendance } = useRecord('attendance');
+  const { alarmLeadMinutes } = usePreferences();
   const [selected, setSelected] = useState<Selected | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -46,6 +51,24 @@ export function TimetableScreen() {
   const minsNow = now.getHours() * 60 + now.getMinutes();
   const todayHoliday = getHolidayForDate(now);
   const selectedHoliday = getHolidayForDate(weekDateForDayIndex(now, selectedDayIdx));
+  const alarmPlan = planTomorrowAlarm(schedule.value, alarmLeadMinutes, now);
+
+  const syncTomorrowAlarm = async () => {
+    if (!alarmPlan.needed || alarmPlan.hour === undefined || alarmPlan.minute === undefined) {
+      toast.info(alarmPlan.reason);
+      return;
+    }
+    try {
+      await setAndroidAlarm({
+        hour: alarmPlan.hour,
+        minute: alarmPlan.minute,
+        message: `SRMAP ${alarmPlan.firstClassName ?? 'Class'} (${alarmPlan.firstClassTime ?? ''})`,
+      });
+      toast.success(`Clock opened for ${alarmPlan.alarmLabel}!`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not open Android Clock.');
+    }
+  };
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
@@ -110,6 +133,28 @@ export function TimetableScreen() {
                 : `Today is ${currentDay}`}
           </Text>
         </View>
+
+        <TouchableOpacity
+          style={[styles.alarmCard, !alarmPlan.needed && styles.alarmCardIdle]}
+          activeOpacity={0.82}
+          onPress={() => void syncTomorrowAlarm()}
+          accessibilityRole="button"
+        >
+          <View style={[styles.alarmIcon, !alarmPlan.needed && styles.alarmIconIdle]}>
+            <AlarmClock size={17} color={alarmPlan.needed ? '#2563EB' : '#059669'} />
+          </View>
+          <View style={styles.alarmBody}>
+            <Text style={styles.alarmTitle}>
+              {alarmPlan.needed ? `Tomorrow · Set alarm for ${alarmPlan.alarmLabel}` : `Tomorrow (${alarmPlan.dayLabel})`}
+            </Text>
+            <Text style={styles.alarmSub} numberOfLines={2}>{alarmPlan.reason}</Text>
+          </View>
+          {alarmPlan.needed ? (
+            <View style={styles.alarmPill}>
+              <Text style={styles.alarmPillText}>Sync</Text>
+            </View>
+          ) : null}
+        </TouchableOpacity>
 
         <RecordNote empty={!timetable.length} loading={schedule.loading} error={schedule.error} emptyText="No timetable is available yet." onRetry={schedule.refresh} />
 
@@ -268,6 +313,15 @@ const styles = createStyles({
   headerBlock: { gap: 2 },
   title: { fontSize: 23, fontWeight: '700', color: '#0F172A', letterSpacing: -0.5 },
   subtitle: { fontSize: 12, color: '#64748B', fontWeight: '400' },
+  alarmCard: { flexDirection: 'row', alignItems: 'center', gap: 11, borderRadius: 17, borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF', paddingHorizontal: 13, paddingVertical: 12 },
+  alarmCardIdle: { borderColor: '#A7F3D0', backgroundColor: '#ECFDF5' },
+  alarmIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: '#DBEAFE', alignItems: 'center', justifyContent: 'center' },
+  alarmIconIdle: { backgroundColor: '#D1FAE5' },
+  alarmBody: { flex: 1, minWidth: 0, gap: 1 },
+  alarmTitle: { fontSize: 13, fontWeight: '700', color: '#0F172A' },
+  alarmSub: { fontSize: 11.5, fontWeight: '500', color: '#475569', lineHeight: 16 },
+  alarmPill: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999, backgroundColor: '#2563EB' },
+  alarmPillText: { fontSize: 11.5, fontWeight: '700', color: '#FFFFFF' },
   liveCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)', backgroundColor: 'rgba(16,185,129,0.10)', paddingHorizontal: 14, paddingVertical: 12 },
   liveLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#10B981' },

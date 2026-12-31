@@ -1,3 +1,4 @@
+import { type ComponentRef, forwardRef } from 'react';
 import { StyleSheet, Text as NativeText, TextInput as NativeTextInput, type TextInputProps, type TextProps, type TextStyle } from 'react-native';
 import { MAX_FONT_SCALE } from '../lib/scale';
 
@@ -39,6 +40,6 @@ export function Text({ style, ...props }: TextProps) {
   );
 }
 
-export function TextInput({ style, ...props }: TextInputProps) {
-  return <NativeTextInput maxFontSizeMultiplier={MAX_FONT_SCALE} {...props} style={[style, resolveFont(style)]} />;
-}
+export const TextInput = forwardRef<ComponentRef<typeof NativeTextInput>, TextInputProps>(function TextInput({ style, ...props }, ref) {
+  return <NativeTextInput ref={ref} maxFontSizeMultiplier={MAX_FONT_SCALE} {...props} style={[style, resolveFont(style)]} />;
+});

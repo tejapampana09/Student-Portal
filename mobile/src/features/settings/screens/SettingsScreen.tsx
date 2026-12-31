@@ -7,18 +7,20 @@ import { AccountsDialog, PasswordDialog } from '@/features/account';
 import { getHolidayForDate } from '@/features/calendar';
 import { buildWidgetSnapshot } from '@/features/navigation';
 import { cancelClassReminders, getRemindersEnabled, saveRemindersEnabled, syncClassReminders } from '@/features/profile';
+import { planTomorrowAlarm } from '@/features/timetable';
 import { session } from '@/portal/client';
 import { toPortalError } from '@/portal/http/errors';
 import { clearHistory } from '@/records/history';
 import { clearRecords, useRecord } from '@/records/records';
 import { APP_NAME, APP_VERSION, SUPPORT_EMAIL } from '@/shared/config/app';
 import { pushWidgetSnapshot } from '@/shared/lib/homeWidget';
+import { setAndroidAlarm } from '@/shared/lib/quickTools';
 import { createStyles } from '@/shared/lib/scale';
 import { useStore } from '@/shared/lib/store';
 import { Chips } from '@/shared/ui/Chips';
 import { Dialog } from '@/shared/ui/Dialog';
 import { Text } from '@/shared/ui/Text';
-import { Bell, ChevronRight, Fingerprint, LogOut, RefreshCw, ShieldAlert, Trash2, User } from '@/shared/ui/icons';
+import { AlarmClock, Bell, ChevronRight, Fingerprint, LogOut, RefreshCw, ShieldAlert, Smartphone, Trash2, User } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 import { useChromePadding } from '@/shared/ui/theme';
 import { setPreferences, usePreferences, type StartPage } from '@/storage/preferences';
@@ -33,6 +35,12 @@ const START_PAGES: { value: StartPage; label: string }[] = [
   { value: 'submit-code', label: 'Capture' },
 ];
 
+const ALARM_LEADS: { value: string; label: string }[] = [
+  { value: '60', label: '60 min' },
+  { value: '75', label: '75 min' },
+  { value: '90', label: '90 min' },
+];
+
 function openLink(url: string): void {
   Linking.openURL(url).catch(() => toast.error('No app on this phone can open that link.'));
 }
@@ -41,9 +49,10 @@ export function SettingsScreen() {
   const router = useRouter();
   const chrome = useChromePadding();
   const { account } = useStore(session.state);
-  const { startPage, attendanceAlerts, biometricLock } = usePreferences();
+  const { startPage, attendanceAlerts, biometricLock, shakeToCapture, alarmLeadMinutes } = usePreferences();
   const { value: schedule } = useRecord('schedule');
   const { value: attendance } = useRecord('attendance');
+  const alarmPlan = planTomorrowAlarm(schedule, alarmLeadMinutes);
   const [accounts, setAccounts] = useState<SavedAccount[]>(getSavedAccounts);
   const [question, setQuestion] = useState<Question | null>(null);
   const [accountsOpen, setAccountsOpen] = useState(false);
@@ -134,6 +143,23 @@ export function SettingsScreen() {
     toast.success('Widget updated! Long-press Home Screen → Widgets → Student Portal.');
   };
 
+  const syncSmartAlarm = async () => {
+    if (!alarmPlan.needed || alarmPlan.hour === undefined || alarmPlan.minute === undefined) {
+      toast.info(alarmPlan.reason);
+      return;
+    }
+    try {
+      await setAndroidAlarm({
+        hour: alarmPlan.hour,
+        minute: alarmPlan.minute,
+        message: `SRMAP ${alarmPlan.firstClassName ?? 'Class'} (${alarmPlan.firstClassTime ?? ''})`,
+      });
+      toast.success(`Android Clock opened for ${alarmPlan.alarmLabel}!`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not open Android Clock.');
+    }
+  };
+
   const relogin = async () => {
     setRenewing(true);
     try {
@@ -221,6 +247,35 @@ export function SettingsScreen() {
             accessibilityLabel="Biometric app lock"
           />
         </View>
+        <View style={[styles.actionRow, styles.divider]}>
+          <Smartphone size={18} color="#7C3AED" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>Shake-to-Capture</Text>
+            <Text style={styles.actionSub}>Shake twice inside app to open Capture + keyboard</Text>
+          </View>
+          <Switch
+            value={shakeToCapture}
+            onValueChange={value => {
+              setPreferences({ shakeToCapture: value });
+              toast.info(value ? 'Shake-to-Capture on inside the app.' : 'Shake-to-Capture turned off.');
+            }}
+            trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="Shake-to-Capture"
+          />
+        </View>
+        <TouchableOpacity
+          style={[styles.actionRow, styles.divider]}
+          onPress={() => toast.info('Pull down Android Quick Settings → Edit → drag "Mark Attendance" into your tiles.')}
+          accessibilityRole="button"
+        >
+          <Fingerprint size={18} color="#0EA5E9" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>Quick Settings tile</Text>
+            <Text style={styles.actionSub}>Pull-down shade → Edit → Mark Attendance</Text>
+          </View>
+          <ChevronRight size={17} color="#94A3B8" />
+        </TouchableOpacity>
         <TouchableOpacity style={[styles.actionRow, styles.divider]} onPress={refreshWidget} accessibilityRole="button">
           <RefreshCw size={18} color="#2563EB" />
           <View style={styles.actionTextWrap}>
@@ -238,6 +293,28 @@ export function SettingsScreen() {
           <User size={18} color="#2563EB" />
           <Text style={styles.actionText}>Switch account</Text>
           <ChevronRight size={17} color="#94A3B8" />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.alarmHeader}>
+          <AlarmClock size={18} color="#2563EB" />
+          <Text style={styles.title}>Smart Alarm Sync</Text>
+        </View>
+        <Text style={styles.text}>
+          {alarmPlan.needed
+            ? `Tomorrow (${alarmPlan.dayLabel}): Set alarm for ${alarmPlan.alarmLabel}. ${alarmPlan.reason}`
+            : alarmPlan.reason}
+        </Text>
+        <Chips
+          options={ALARM_LEADS}
+          selected={String(alarmLeadMinutes)}
+          onSelect={value => setPreferences({ alarmLeadMinutes: Number(value) })}
+        />
+        <TouchableOpacity style={styles.button} onPress={() => void syncSmartAlarm()} accessibilityRole="button">
+          <Text style={styles.buttonText}>
+            {alarmPlan.needed ? `Sync ${alarmPlan.alarmLabel} to Android Clock` : 'Check Tomorrow’s Alarm'}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -314,6 +391,7 @@ const styles = createStyles({
   actionSub: { fontSize: 11, fontWeight: '400', color: '#64748B', marginTop: 1 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   names: { flex: 1 },
+  alarmHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
   text: { fontSize: 12, color: '#64748B', lineHeight: 17, marginTop: 2 },
   account: { fontSize: 13, fontFamily: 'monospace', fontWeight: '600', color: '#0F172A' },

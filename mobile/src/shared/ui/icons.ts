@@ -1,3 +1,4 @@
+export { default as AlarmClock } from 'lucide-react-native/icons/alarm-clock';
 export { default as AlertTriangle } from 'lucide-react-native/icons/triangle-alert';
 export { default as Archive } from 'lucide-react-native/icons/archive';
 export { default as ArrowDown } from 'lucide-react-native/icons/arrow-down';
@@ -9,13 +10,20 @@ export { default as ArrowUpRight } from 'lucide-react-native/icons/arrow-up-righ
 export { default as Award } from 'lucide-react-native/icons/award';
 export { default as Bell } from 'lucide-react-native/icons/bell';
 export { default as Fingerprint } from 'lucide-react-native/icons/fingerprint-pattern';
+export { default as Flame } from 'lucide-react-native/icons/flame';
 export { default as Home } from 'lucide-react-native/icons/home';
 export { default as LogOut } from 'lucide-react-native/icons/log-out';
 export { default as MapPin } from 'lucide-react-native/icons/map-pin';
 export { default as MoreHorizontal } from 'lucide-react-native/icons/ellipsis';
+export { default as Pause } from 'lucide-react-native/icons/pause';
+export { default as Play } from 'lucide-react-native/icons/play';
 export { default as RefreshCw } from 'lucide-react-native/icons/refresh-cw';
+export { default as Share2 } from 'lucide-react-native/icons/share-2';
+export { default as Smartphone } from 'lucide-react-native/icons/smartphone';
 export { default as Sparkles } from 'lucide-react-native/icons/sparkles';
 export { default as TrendingUp } from 'lucide-react-native/icons/trending-up';
+export { default as Trophy } from 'lucide-react-native/icons/trophy';
+export { default as Zap } from 'lucide-react-native/icons/zap';
 export { default as BookOpen } from 'lucide-react-native/icons/book-open';
 export { default as Calculator } from 'lucide-react-native/icons/calculator';
 export { default as Calendar } from 'lucide-react-native/icons/calendar';
