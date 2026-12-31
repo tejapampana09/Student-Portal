@@ -1,19 +1,24 @@
 import { useState } from 'react';
 import { Linking, ScrollView, Switch, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import * as LocalAuthentication from 'expo-local-authentication';
+import { getPermissionsAsync, requestPermissionsAsync } from 'expo-notifications';
 import { AccountsDialog, PasswordDialog } from '@/features/account';
+import { getHolidayForDate } from '@/features/calendar';
+import { buildWidgetSnapshot } from '@/features/navigation';
 import { cancelClassReminders, getRemindersEnabled, saveRemindersEnabled, syncClassReminders } from '@/features/profile';
 import { session } from '@/portal/client';
 import { toPortalError } from '@/portal/http/errors';
 import { clearHistory } from '@/records/history';
 import { clearRecords, useRecord } from '@/records/records';
 import { APP_NAME, APP_VERSION, SUPPORT_EMAIL } from '@/shared/config/app';
+import { pushWidgetSnapshot } from '@/shared/lib/homeWidget';
 import { createStyles } from '@/shared/lib/scale';
 import { useStore } from '@/shared/lib/store';
 import { Chips } from '@/shared/ui/Chips';
 import { Dialog } from '@/shared/ui/Dialog';
 import { Text } from '@/shared/ui/Text';
-import { Bell, ChevronRight, LogOut, RefreshCw, Trash2, User } from '@/shared/ui/icons';
+import { Bell, ChevronRight, Fingerprint, LogOut, RefreshCw, ShieldAlert, Trash2, User } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 import { useChromePadding } from '@/shared/ui/theme';
 import { setPreferences, usePreferences, type StartPage } from '@/storage/preferences';
@@ -36,8 +41,9 @@ export function SettingsScreen() {
   const router = useRouter();
   const chrome = useChromePadding();
   const { account } = useStore(session.state);
-  const { startPage } = usePreferences();
+  const { startPage, attendanceAlerts, biometricLock } = usePreferences();
   const { value: schedule } = useRecord('schedule');
+  const { value: attendance } = useRecord('attendance');
   const [accounts, setAccounts] = useState<SavedAccount[]>(getSavedAccounts);
   const [question, setQuestion] = useState<Question | null>(null);
   const [accountsOpen, setAccountsOpen] = useState(false);
@@ -46,6 +52,7 @@ export function SettingsScreen() {
   const [renewing, setRenewing] = useState(false);
   const [reminders, setReminders] = useState(() => getRemindersEnabled(account));
   const [togglingReminders, setTogglingReminders] = useState(false);
+  const [togglingBiometric, setTogglingBiometric] = useState(false);
 
   const toggleReminders = async (next: boolean) => {
     if (!account || togglingReminders) return;
@@ -55,7 +62,11 @@ export function SettingsScreen() {
         const count = await syncClassReminders(schedule, true);
         saveRemindersEnabled(account, true);
         setReminders(true);
-        toast.success(`Scheduled ${count} class reminder${count === 1 ? '' : 's'} for the next 7 days.`);
+        toast.success(
+          count > 0
+            ? `Scheduled ${count} holiday-aware reminder${count === 1 ? '' : 's'} for the next 7 days.`
+            : 'Reminders enabled! Holidays & breaks are skipped automatically.'
+        );
       } else {
         await cancelClassReminders();
         saveRemindersEnabled(account, false);
@@ -67,6 +78,60 @@ export function SettingsScreen() {
     } finally {
       setTogglingReminders(false);
     }
+  };
+
+  const toggleAlerts = async (next: boolean) => {
+    if (next) {
+      const current = await getPermissionsAsync();
+      let granted = current.granted || current.status === 'granted';
+      if (!granted) {
+        const asked = await requestPermissionsAsync();
+        granted = asked.granted || asked.status === 'granted';
+      }
+      if (!granted) {
+        toast.error('Allow notifications in Android settings first.');
+        return;
+      }
+      setPreferences({ attendanceAlerts: true });
+      toast.success('Attendance change alerts enabled.');
+    } else {
+      setPreferences({ attendanceAlerts: false });
+      toast.info('Attendance change alerts turned off.');
+    }
+  };
+
+  const toggleBiometric = async (next: boolean) => {
+    if (togglingBiometric) return;
+    setTogglingBiometric(true);
+    try {
+      const hasHw = await LocalAuthentication.hasHardwareAsync();
+      const enrolled = await LocalAuthentication.isEnrolledAsync();
+      if (next && (!hasHw || !enrolled)) {
+        toast.error('Set up fingerprint or screen lock in Android Settings first.');
+        return;
+      }
+      if (hasHw && enrolled) {
+        const auth = await LocalAuthentication.authenticateAsync({
+          promptMessage: next ? 'Enable Biometric App Lock' : 'Disable Biometric App Lock',
+          cancelLabel: 'Cancel',
+          disableDeviceFallback: false,
+        });
+        if (!auth.success) return;
+      }
+      setPreferences({ biometricLock: next });
+      toast.success(next ? 'Biometric app lock enabled.' : 'Biometric app lock turned off.');
+    } catch {
+      toast.error('Could not update biometric app lock.');
+    } finally {
+      setTogglingBiometric(false);
+    }
+  };
+
+  const refreshWidget = () => {
+    const now = new Date();
+    const holiday = getHolidayForDate(now);
+    pushWidgetSnapshot(buildWidgetSnapshot({ schedule, attendance, holidayTitle: holiday?.title ?? null, now }));
+    toast.success('Widget updated! Long-press Home Screen → Widgets → Student Portal.');
   };
 
   const relogin = async () => {
@@ -116,7 +181,7 @@ export function SettingsScreen() {
           <Bell size={18} color="#2563EB" />
           <View style={styles.actionTextWrap}>
             <Text style={styles.actionTitle}>Class reminders</Text>
-            <Text style={styles.actionSub}>10 min before class · Next 7 days</Text>
+            <Text style={styles.actionSub}>Holiday-aware · 10 min before class</Text>
           </View>
           <Switch
             value={reminders}
@@ -127,6 +192,43 @@ export function SettingsScreen() {
             accessibilityLabel="Class reminders"
           />
         </View>
+        <View style={[styles.actionRow, styles.divider]}>
+          <ShieldAlert size={18} color="#D97706" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>Attendance change alerts</Text>
+            <Text style={styles.actionSub}>Notify when absent is marked or below 75%</Text>
+          </View>
+          <Switch
+            value={attendanceAlerts}
+            onValueChange={value => void toggleAlerts(value)}
+            trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="Attendance change alerts"
+          />
+        </View>
+        <View style={[styles.actionRow, styles.divider]}>
+          <Fingerprint size={18} color="#059669" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>Biometric app lock</Text>
+            <Text style={styles.actionSub}>Fingerprint or screen lock on open</Text>
+          </View>
+          <Switch
+            value={biometricLock}
+            onValueChange={value => void toggleBiometric(value)}
+            disabled={togglingBiometric}
+            trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="Biometric app lock"
+          />
+        </View>
+        <TouchableOpacity style={[styles.actionRow, styles.divider]} onPress={refreshWidget} accessibilityRole="button">
+          <RefreshCw size={18} color="#2563EB" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>Home screen widget</Text>
+            <Text style={styles.actionSub}>Tap to sync · Long-press Home → Widgets</Text>
+          </View>
+          <ChevronRight size={17} color="#94A3B8" />
+        </TouchableOpacity>
         <TouchableOpacity style={[styles.actionRow, styles.divider]} onPress={relogin} disabled={renewing} accessibilityRole="button">
           <RefreshCw size={18} color="#2563EB" />
           <Text style={styles.actionText}>{renewing ? 'Connecting…' : 'Reconnect session'}</Text>

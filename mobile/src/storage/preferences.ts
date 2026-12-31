@@ -15,6 +15,8 @@ export interface Preferences {
   navigation: Navigation;
   navigationChosen: boolean;
   theme: AppTheme;
+  attendanceAlerts: boolean;
+  biometricLock: boolean;
 }
 
 const defaults: Preferences = {
@@ -24,6 +26,8 @@ const defaults: Preferences = {
   navigation: 'bottom',
   navigationChosen: false,
   theme: 'light',
+  attendanceAlerts: true,
+  biometricLock: false,
 };
 const NAVIGATIONS: Navigation[] = ['bottom', 'top', 'sidebar'];
 const THEMES: AppTheme[] = ['light', 'dark'];

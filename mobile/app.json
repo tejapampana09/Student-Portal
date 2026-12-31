@@ -15,20 +15,19 @@
     },
     "android": {
       "package": "com.srmap.studentportal",
-      "versionCode": 23,
+      "versionCode": 24,
       "allowBackup": false,
       "permissions": [
         "android.permission.INTERNET",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.VIBRATE",
-        "android.permission.RECEIVE_BOOT_COMPLETED"
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.USE_BIOMETRIC"
       ],
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW",
-        "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT",
         "com.google.android.gms.permission.AD_ID",
         "android.permission.ACCESS_ADSERVICES_AD_ID",
         "android.permission.ACCESS_ADSERVICES_ATTRIBUTION"
@@ -50,7 +49,8 @@
         "ios": { "useFrameworks": "dynamic" }
       }],
       "./plugins/withPortalCertificate",
-      "./plugins/withReleaseSigning"
+      "./plugins/withReleaseSigning",
+      "./plugins/withHomeWidget"
     ],
     "experiments": { "typedRoutes": true, "reactCompiler": true }
   }

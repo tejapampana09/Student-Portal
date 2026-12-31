@@ -10,6 +10,7 @@ import { readJson, removeFolder, writeJson } from '@/storage/files';
 import { nameAccount } from '@/storage/vault';
 import { isDue, nextCheck, shouldLoadOnOpen } from './freshness';
 import { recordHistory } from './history';
+import { notifyAttendanceChanges } from './attendanceAlerts';
 import { resources, type ResourceKey, type ResourceValues } from './resources';
 
 export interface Entry<T> {
@@ -68,8 +69,11 @@ function keepSame<T>(known: T | undefined, value: T): T {
   return known !== undefined && JSON.stringify(known) === JSON.stringify(value) ? known : value;
 }
 
-function afterLoad(account: string, key: ResourceKey, value: unknown): void {
-  if (key === 'attendance') void recordHistory(account, getIsoDateString(), value as AttendanceSubject[]);
+function afterLoad(account: string, key: ResourceKey, previous: unknown, value: unknown): void {
+  if (key === 'attendance') {
+    void recordHistory(account, getIsoDateString(), value as AttendanceSubject[]);
+    void notifyAttendanceChanges(previous as AttendanceSubject[] | undefined, value as AttendanceSubject[]).catch(() => {});
+  }
   if (key === 'profile' && (value as Profile).studentName) nameAccount(account, (value as Profile).studentName as string);
 }
 
@@ -84,11 +88,12 @@ export function load<K extends ResourceKey>(key: K, part = '', quiet = false): P
 
   startedAt.set(id, Date.now());
   const task = resources[key].load(part).then(loaded => {
-    const value = keepSame(getEntry(account, key, part).value, loaded);
+    const previous = getEntry(account, key, part).value;
+    const value = keepSame(previous, loaded);
     const savedAt = Date.now();
     publish(id, { value, savedAt, loading: false, error: null });
     void writeJson('cache', folder(account), fileName(key, part), { version: VERSION, savedAt, value } satisfies Saved<unknown>);
-    afterLoad(account, key, value);
+    afterLoad(account, key, previous, value);
   }).catch((error: unknown) => {
     const known = toPortalError(error);
     publish(id, { ...getEntry(account, key, part), loading: false, error: known.kind === 'cancelled' ? null : known });

@@ -13,6 +13,7 @@ import {
 import { parsePeriod } from '@/portal/period';
 import type { Schedule } from '@/portal/types';
 import { readJson, writeJson } from '@/storage/files';
+import { getHolidayForDate } from '@/features/calendar';
 import { findDay, SLOTS } from '@/features/timetable';
 
 const CHANNEL_ID = 'class-reminders';
@@ -88,9 +89,15 @@ export async function syncClassReminders(schedule: Schedule | undefined, request
   const nameMap = new Map((schedule?.subjects ?? []).map(subject => [subject.code, subject.name]));
   const now = new Date();
   const upcoming: { at: Date; title: string; body: string }[] = [];
+  let skippedHolidays = 0;
 
   for (let offset = 0; offset < 7 && upcoming.length < MAX_REMINDERS; offset += 1) {
     const dayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    // Skip official holidays and winter/summer breaks so students never get unnecessary alerts.
+    if (getHolidayForDate(dayDate)) {
+      skippedHolidays += 1;
+      continue;
+    }
     const dayName = WEEKDAYS[dayDate.getDay()];
     const row = findDay(timetable, dayName);
     if (!row) continue;
@@ -111,7 +118,7 @@ export async function syncClassReminders(schedule: Schedule | undefined, request
     }
   }
 
-  if (!upcoming.length && requestPermission) {
+  if (!upcoming.length && requestPermission && skippedHolidays === 0) {
     throw new Error('No upcoming classes found in your timetable yet.');
   }
 

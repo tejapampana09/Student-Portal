@@ -4,16 +4,21 @@ import { BlurTargetView } from 'expo-blur';
 import { usePathname, useRouter, type Href } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getHolidayForDate } from '@/features/calendar';
 import { session } from '@/portal/client';
+import { useRecord } from '@/records/records';
 import { isTab, TABS, type TabName } from '@/shared/config/tabs';
+import { pushWidgetSnapshot } from '@/shared/lib/homeWidget';
 import { createStyles } from '@/shared/lib/scale';
 import { useStore } from '@/shared/lib/store';
+import { BiometricGate } from '@/shared/ui/BiometricGate';
 import { UI } from '@/shared/ui/theme';
 import { setPreferences, usePreferences } from '@/storage/preferences';
 import { BottomBar } from '../components/BottomBar';
 import { DashboardHeader } from '../components/DashboardHeader';
 import { SideBar } from '../components/SideBar';
 import { TopBar } from '../components/TopBar';
+import { buildWidgetSnapshot } from '../lib/widgetSnapshot';
 
 const PRIMARY_TABS: TabName[] = ['home', 'submit-code', 'attendance'];
 
@@ -22,7 +27,9 @@ export function DashboardLayout() {
   const insets = useSafeAreaInsets();
   const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const { account } = useStore(session.state);
-  const { navigation, theme } = usePreferences();
+  const { navigation, theme, biometricLock } = usePreferences();
+  const schedule = useRecord('schedule');
+  const attendance = useRecord('attendance');
   const isDark = theme === 'dark';
   const pageBg = isDark ? '#090D16' : UI.bg;
   const tabs = useMemo(
@@ -35,6 +42,23 @@ export function DashboardLayout() {
   useEffect(() => {
     if (active) setPreferences({ lastPage: active });
   }, [active]);
+
+  // Keep Android home screen widget fresh whenever attendance or timetable updates.
+  useEffect(() => {
+    const sync = () => {
+      const now = new Date();
+      const holiday = getHolidayForDate(now);
+      pushWidgetSnapshot(buildWidgetSnapshot({
+        schedule: schedule.value,
+        attendance: attendance.value,
+        holidayTitle: holiday?.title ?? null,
+        now,
+      }));
+    };
+    sync();
+    const timer = setInterval(sync, 10 * 60_000);
+    return () => clearInterval(timer);
+  }, [schedule.value, attendance.value]);
 
   const select = (name: TabName) => router.navigate(`/${name}` as Href);
 
@@ -53,6 +77,7 @@ export function DashboardLayout() {
       {navigation === 'top' ? <TopBar tabs={tabs} active={active} onSelect={select} /> : null}
       <DashboardHeader key={`hdr-${theme}`} blurTarget={blurTargetRef} />
       {navigation === 'bottom' ? <BottomBar key={`dock-${theme}`} tabs={tabs} active={active} onSelect={select} blurTarget={blurTargetRef} /> : null}
+      <BiometricGate enabled={biometricLock} dark={isDark} />
     </View>
   );
 }

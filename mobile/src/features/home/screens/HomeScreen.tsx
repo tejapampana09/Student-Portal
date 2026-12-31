@@ -10,6 +10,7 @@ import { toneFor, ZipSubjectHero } from '@/shared/ui/ZipUI';
 import { BookOpen, CalendarDays, ChevronRight, GraduationCap, MapPin } from '@/shared/ui/icons';
 import { UI, useChromePadding } from '@/shared/ui/theme';
 import { DAYS, findDay, SLOTS, todayName } from '@/features/timetable';
+import { getHolidayForDate, getNextHoliday } from '@/features/calendar';
 
 function parseSlotMinutes(slot: string): { start: number; end: number; label: string; period: string; endLabel: string } {
   const toMin = (t: string) => {
@@ -53,6 +54,8 @@ export function HomeScreen() {
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const firstName = (profile.value?.studentName ?? 'Student').trim().split(/\s+/)[0] || 'Student';
   const today = todayName(now) ?? '';
+  const todayHoliday = getHolidayForDate(now);
+  const nextHoliday = getNextHoliday(now);
 
   const refreshing =
     (attendance.loading && !!attendance.value) ||
@@ -92,7 +95,7 @@ export function HomeScreen() {
   const timetable = schedule.value?.timetable ?? [];
   const nameMap = new Map((schedule.value?.subjects ?? []).map(subject => [subject.code, subject.name]));
 
-  const todayList = today ? (findDay(timetable, today)?.subjects ?? []) : [];
+  const todayList = today && !todayHoliday ? (findDay(timetable, today)?.subjects ?? []) : [];
   const todayPeriods = SLOTS.map((slot, index) => {
     const parsed = parsePeriod(todayList[index]);
     return {
@@ -142,8 +145,8 @@ export function HomeScreen() {
             <CalendarDays size={19} color="#7842CF" />
           </View>
           <View style={styles.statText}>
-            <Text style={styles.statLabel}>Classes today</Text>
-            <Text style={styles.statValue}>{hasTimetable ? todayPeriods.length : schedule.value ? 0 : '—'}</Text>
+            <Text style={styles.statLabel}>{todayHoliday ? 'Holiday' : 'Classes today'}</Text>
+            <Text style={styles.statValue}>{todayHoliday ? 'Off' : hasTimetable ? todayPeriods.length : schedule.value ? 0 : '—'}</Text>
           </View>
           <ChevronRight size={16} color="#8C9AB1" />
         </TouchableOpacity>
@@ -157,7 +160,19 @@ export function HomeScreen() {
         </TouchableOpacity>
       </View>
 
-      {!schedule.value ? (
+      {todayHoliday ? (
+        <View style={styles.holidayCard}>
+          <CalendarDays size={20} color="#D97706" />
+          <View style={styles.holidayText}>
+            <Text style={styles.holidayTitle}>{todayHoliday.title}</Text>
+            <Text style={styles.holidaySub}>
+              {todayHoliday.type === 'break'
+                ? 'No classes · Class reminders paused'
+                : 'Official holiday · No classes scheduled'}
+            </Text>
+          </View>
+        </View>
+      ) : !schedule.value ? (
         <View style={styles.blank}>
           <BookOpen size={20} color="#849ED3" />
           <Text style={styles.blankText}>{schedule.loading ? 'Loading timetable…' : 'Timetable has not synced yet.'}</Text>
@@ -165,7 +180,10 @@ export function HomeScreen() {
       ) : !todayPeriods.length ? (
         <View style={styles.blank}>
           <BookOpen size={20} color="#849ED3" />
-          <Text style={styles.blankText}>No classes scheduled for {today || 'today'}.</Text>
+          <Text style={styles.blankText}>
+            No classes scheduled for {today || 'today'}.
+            {nextHoliday ? ` Next holiday: ${nextHoliday.title} in ${nextHoliday.daysAway}d.` : ''}
+          </Text>
         </View>
       ) : firstUpcoming === -1 ? (
         <View style={styles.blank}>
@@ -275,6 +293,10 @@ const styles = createStyles({
   linkText: { fontSize: 12, fontWeight: '700', color: UI.blue },
   blank: { flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: UI.surface, borderRadius: 19, borderWidth: 1, borderColor: UI.border, paddingVertical: 20, paddingHorizontal: 16 },
   blankText: { flex: 1, fontSize: 14, color: UI.muted, fontWeight: '500' },
+  holidayCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FEF3C7', borderRadius: 19, borderWidth: 1, borderColor: '#FDE68A', paddingVertical: 16, paddingHorizontal: 16 },
+  holidayText: { flex: 1, minWidth: 0, gap: 2 },
+  holidayTitle: { fontSize: 14.5, fontWeight: '700', color: '#92400E' },
+  holidaySub: { fontSize: 12, fontWeight: '500', color: '#D97706' },
   slotsCard: { backgroundColor: UI.surface, borderRadius: 19, borderWidth: 1, borderColor: UI.border, paddingHorizontal: 16, shadowColor: '#193E73', shadowOpacity: 0.04, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   slot: { flexDirection: 'row', gap: 12 },
   hourCol: { width: 48, paddingTop: 17, alignItems: 'flex-end' },

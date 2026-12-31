@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, TouchableOpacity, View } from 'react-native';
 import { AttendanceCard, findMatchingSubject, toAttendanceShape } from '@/features/attendance';
+import { getHolidayForDate, weekDateForDayIndex } from '@/features/calendar';
 import { parsePeriod } from '@/portal/period';
 import { useRecord } from '@/records/records';
 import { createStyles } from '@/shared/lib/scale';
 import { BottomSheet } from '@/shared/ui/BottomSheet';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text } from '@/shared/ui/Text';
-import { ChevronLeft, ChevronRight, MapPin } from '@/shared/ui/icons';
+import { CalendarDays, ChevronLeft, ChevronRight, MapPin } from '@/shared/ui/icons';
 import { UI, useChromePadding } from '@/shared/ui/theme';
 import { DAYS, findDay, SLOTS, todayName } from '../lib/timetable';
 
@@ -43,6 +44,8 @@ export function TimetableScreen() {
   const selectedDay = DAYS[selectedDayIdx];
   const currentDay = todayName(now) ?? '';
   const minsNow = now.getHours() * 60 + now.getMinutes();
+  const todayHoliday = getHolidayForDate(now);
+  const selectedHoliday = getHolidayForDate(weekDateForDayIndex(now, selectedDayIdx));
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
@@ -52,8 +55,8 @@ export function TimetableScreen() {
   const timetable = schedule.value?.timetable ?? [];
   const nameMap = new Map((schedule.value?.subjects ?? []).map(subject => [subject.code, subject.name]));
 
-  // Live ongoing class for today
-  const todayRow = !isWeekend && currentDay ? findDay(timetable, currentDay) : undefined;
+  // Live ongoing class for today (suppressed on weekends and official holidays/breaks)
+  const todayRow = !isWeekend && !todayHoliday && currentDay ? findDay(timetable, currentDay) : undefined;
   let ongoing: { code: string; name: string; venue: string; endsAt: number } | null = null;
   if (todayRow) {
     for (let i = 0; i < SLOTS.length; i += 1) {
@@ -77,8 +80,8 @@ export function TimetableScreen() {
     const [startStr, endStr] = timeSlot.split('-');
     const start = toMinutes(startStr);
     const end = toMinutes(endStr);
-    const isNow = selectedDay === currentDay && !isWeekend && minsNow >= start && minsNow < end;
-    const isPast = selectedDay === currentDay && !isWeekend && minsNow >= end;
+    const isNow = selectedDay === currentDay && !isWeekend && !todayHoliday && minsNow >= start && minsNow < end;
+    const isPast = selectedDay === currentDay && !isWeekend && !todayHoliday && minsNow >= end;
     return { timeSlot, startStr, endStr, code, venue, name: code ? (nameMap.get(code) ?? code) : '', isNow, isPast, idx };
   });
 
@@ -99,7 +102,13 @@ export function TimetableScreen() {
         {/* Header */}
         <View style={styles.headerBlock}>
           <Text style={styles.title}>Academic Timetable</Text>
-          <Text style={styles.subtitle}>{isWeekend ? 'Weekend — no classes' : `Today is ${currentDay}`}</Text>
+          <Text style={styles.subtitle}>
+            {todayHoliday
+              ? `Holiday · ${todayHoliday.title}`
+              : isWeekend
+                ? 'Weekend — no classes'
+                : `Today is ${currentDay}`}
+          </Text>
         </View>
 
         <RecordNote empty={!timetable.length} loading={schedule.loading} error={schedule.error} emptyText="No timetable is available yet." onRetry={schedule.refresh} />
@@ -145,6 +154,7 @@ export function TimetableScreen() {
                 {DAY_LABELS.map((label, i) => {
                   const isToday = i === defaultDayIdx && !isWeekend;
                   const isSelected = i === selectedDayIdx;
+                  const dayHoliday = getHolidayForDate(weekDateForDayIndex(now, i));
                   return (
                     <TouchableOpacity
                       key={label}
@@ -155,7 +165,9 @@ export function TimetableScreen() {
                       accessibilityState={{ selected: isSelected }}
                     >
                       <Text style={[styles.dayPillText, isSelected && styles.dayPillTextActive]}>{label}</Text>
-                      {isToday ? <View style={styles.todayDot} /> : null}
+                      {isToday || dayHoliday ? (
+                        <View style={[styles.todayDot, dayHoliday && !isSelected && { backgroundColor: '#D97706' }]} />
+                      ) : null}
                     </TouchableOpacity>
                   );
                 })}
@@ -171,8 +183,21 @@ export function TimetableScreen() {
               </TouchableOpacity>
             </View>
 
+            {/* Holiday / Break notice banner */}
+            {selectedHoliday ? (
+              <View style={styles.holidayCard}>
+                <CalendarDays size={18} color="#D97706" />
+                <View style={styles.holidayBody}>
+                  <Text style={styles.holidayTitle}>{selectedHoliday.title}</Text>
+                  <Text style={styles.holidaySub}>
+                    {selectedHoliday.type === 'break' ? 'Semester break — class reminders paused' : 'Official holiday — no classes scheduled'}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
             {/* Vertical schedule cards */}
-            <View style={styles.slotList}>
+            <View style={[styles.slotList, selectedHoliday && { opacity: 0.52 }]}>
               {slots.map(({ timeSlot, startStr, endStr, code, venue, name, isNow, isPast, idx }) => {
                 const isFree = !code;
                 return (
@@ -260,6 +285,10 @@ const styles = createStyles({
   dayPillText: { fontSize: 12, fontWeight: '600', color: '#64748B' },
   dayPillTextActive: { color: '#0F172A', fontWeight: '700' },
   todayDot: { position: 'absolute', bottom: 3, width: 4, height: 4, borderRadius: 2, backgroundColor: '#2563EB' },
+  holidayCard: { flexDirection: 'row', alignItems: 'center', gap: 11, borderRadius: 16, borderWidth: 1, borderColor: '#FDE68A', backgroundColor: '#FEF3C7', paddingHorizontal: 14, paddingVertical: 12 },
+  holidayBody: { flex: 1, minWidth: 0, gap: 1 },
+  holidayTitle: { fontSize: 13.5, fontWeight: '700', color: '#92400E' },
+  holidaySub: { fontSize: 11.5, fontWeight: '500', color: '#D97706' },
   slotList: { gap: 8 },
   slotCard: { flexDirection: 'row', alignItems: 'stretch', gap: 12, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
   slotNow: { backgroundColor: 'rgba(16,185,129,0.10)', borderColor: 'rgba(16,185,129,0.4)' },
