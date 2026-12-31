@@ -8,11 +8,11 @@ import SessionCard from "@/components/utils/SessionCard";
 import { extractErrorMessage } from "@/shared/utils/functions";
 import { useSessionValidator } from "@/hooks/auth/useSessionValidator";
 import { useLocalStorageContext } from "@/context/LocalStorageContext";
-import type { AttendanceShape } from "@/hooks/timetable/useSubjectMaps";
-import AttendanceCard from "@/components/page/attendance/AttendanceCard";
+import type { AttendanceShape } from "@/shared/utils/attendance";
+import AttendanceCard from "@/features/attendance/components/AttendanceCard";
 import { mapManyToAttendanceShape } from "@/shared/utils/attendance";
 import { History, ArrowUpDown, ArrowUp, ArrowDown, Loader2, RotateCcw, MoreVertical, BookOpen, Sparkles } from "lucide-react";
-import { AttendanceHistoryDialog } from "@/components/page/attendance/AttendanceHistoryDialog";
+import { AttendanceHistoryDialog } from "@/features/attendance/components/AttendanceHistoryDialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,12 +30,6 @@ interface AttendanceDetailItem {
   subject: string;
   status: string;
 }
-
-const SORT_OPTIONS: { value: SortOption; label: string; icon: React.ReactNode }[] = [
-  { value: "default",    label: "Default",    icon: <ArrowUpDown size={13} /> },
-  { value: "ascending",  label: "Ascending",  icon: <ArrowUp size={13} /> },
-  { value: "descending", label: "Descending", icon: <ArrowDown size={13} /> },
-];
 
 const sortSubjects = (subjects: AttendanceShape[], sort: SortOption): AttendanceShape[] => {
   if (sort === "ascending")  return [...subjects].sort((a, b) => a.percentage - b.percentage);

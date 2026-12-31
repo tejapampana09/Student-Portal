@@ -1,12 +1,10 @@
 export { default as AlertTriangle } from 'lucide-react-native/icons/triangle-alert';
 export { default as Archive } from 'lucide-react-native/icons/archive';
 export { default as ArrowDown } from 'lucide-react-native/icons/arrow-down';
-export { default as ArrowDownWideNarrow } from 'lucide-react-native/icons/arrow-down-wide-narrow';
 export { default as ArrowLeft } from 'lucide-react-native/icons/arrow-left';
 export { default as ArrowRight } from 'lucide-react-native/icons/arrow-right';
 export { default as ArrowUp } from 'lucide-react-native/icons/arrow-up';
 export { default as ArrowUpDown } from 'lucide-react-native/icons/arrow-up-down';
-export { default as ArrowUpNarrowWide } from 'lucide-react-native/icons/arrow-up-narrow-wide';
 export { default as ArrowUpRight } from 'lucide-react-native/icons/arrow-up-right';
 export { default as Award } from 'lucide-react-native/icons/award';
 export { default as Bell } from 'lucide-react-native/icons/bell';
@@ -47,7 +45,6 @@ export { default as MessageSquareText } from 'lucide-react-native/icons/message-
 export { default as Minus } from 'lucide-react-native/icons/minus';
 export { default as Moon } from 'lucide-react-native/icons/moon';
 export { default as Plus } from 'lucide-react-native/icons/plus';
-export { default as QrCode } from 'lucide-react-native/icons/qr-code';
 export { default as RotateCcw } from 'lucide-react-native/icons/rotate-ccw';
 export { default as RotateCw } from 'lucide-react-native/icons/rotate-cw';
 export { default as Settings } from 'lucide-react-native/icons/settings';

@@ -1,5 +1,5 @@
 import "@/app/globals.css";
-import "@/css/pages/feedback/RadioButton.css";
+import "@/features/feedback/RadioButton.css";
 
 import { Suspense } from "react";
 import ErrorFallBack from "./error";
@@ -10,8 +10,7 @@ import { AuthProvider } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import ErrorBoundary from "@/components/utils/ErrorBoundary";
 import { StudentDataProvider } from "@/context/StudentContext";
-import ProgressBar from "@/components/client/utils/PageProgress";
-import SplashScreen from "@/components/client/loading/SplashScreen";
+import ProgressBar from "@/components/client/loading/PageProgress";
 import { LocalStorageProvider } from "@/context/LocalStorageContext";
 import GoogleAnalytics from "@/components/client/analytics/GoogleAnalytics";
 import AuroraBackground from "@/components/ui/AuroraBackground";

@@ -15,7 +15,7 @@ import {
 import { session } from '@/portal/client';
 import { startAnalytics, trackScreen } from '@/shared/lib/analytics';
 import { useStore } from '@/shared/lib/store';
-import { PortalIntro } from '@/shared/ui/PortalIntro';
+import { PortalIntro } from '@/features/intro/components/PortalIntro';
 import { ToastHost } from '@/shared/ui/toast';
 import { usePreferences } from '@/storage/preferences';
 
@@ -57,10 +57,11 @@ export default function RootLayout() {
     <View style={{ flex: 1, backgroundColor: rootBg }}>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: rootBg } }}>
         <Stack.Screen name="index" options={{ animation: 'none' }} />
-        <Stack.Protected guard={!account}>
+        {/* Sign-in resolves the current tab preference. Sign-out returns to the login anchor. */}
+        <Stack.Protected guard={!account} redirectTo="index">
           <Stack.Screen name="(public)" options={{ animation: 'none', contentStyle: { backgroundColor: '#010F32' } }} />
         </Stack.Protected>
-        <Stack.Protected guard={!!account}>
+        <Stack.Protected guard={!!account} redirectTo="(public)">
           <Stack.Screen name="(protected)" options={{ animation: 'none', contentStyle: { backgroundColor: rootBg } }} />
         </Stack.Protected>
         <Stack.Screen name="navigation" options={{ animation: 'fade' }} />

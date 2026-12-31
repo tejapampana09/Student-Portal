@@ -1,4 +1,14 @@
-import type { AttendanceShape } from "@/hooks/timetable/useSubjectMaps";
+export interface AttendanceShape {
+  subject_code: string;
+  subject_name: string;
+  attended: number;
+  conducted: number;
+  od_ml_taken: number;
+  od_ml_percentage: number;
+  present_percentage: number;
+  percentage: number;
+  absent: number;
+}
 
 export function mapToAttendanceShape(raw: Record<string, any>): AttendanceShape {
   return {

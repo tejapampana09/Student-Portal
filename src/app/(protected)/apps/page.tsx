@@ -1,5 +1,5 @@
 "use client";
-import DownloadCard from "@/components/page/index/DownloadCard";
+import DownloadCard from "@/features/apps/components/DownloadCard";
 
 const AppDownloads = () => {
   return (
