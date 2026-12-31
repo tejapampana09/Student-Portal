@@ -4,10 +4,10 @@ import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useStudentData } from "@/context/StudentContext";
 import { toTitleCase } from "@/shared/utils/functions";
-import { SubjectDialog } from "@/components/page/timetable/SubjectDialog";
-import { useSubjectMaps } from "@/hooks/timetable/useSubjectMaps";
-import { useCurrentClass } from "@/hooks/timetable/useCurrentClass";
-import { useSubjectDialog } from "@/hooks/timetable/useSubjectDialog";
+import { SubjectDialog } from "@/features/timetable/components/SubjectDialog";
+import { useSubjectMaps } from "@/features/timetable/hooks/useSubjectMaps";
+import { useCurrentClass } from "@/features/timetable/hooks/useCurrentClass";
+import { useSubjectDialog } from "@/features/timetable/hooks/useSubjectDialog";
 import { TIME_SLOTS, ALL_DAYS, parseSubject, formatCountdown } from "@/shared/utils/timetable";
 import { 
   MapPin, 
@@ -17,12 +17,12 @@ import {
   Clock,
   ArrowRight,
 } from "lucide-react";
-import StudentEmailCard from "@/components/page/dashboard/StudentEmailCard";
+import StudentEmailCard from "@/features/dashboard/components/StudentEmailCard";
 import {
   CustomizeDashboardModal,
   DashboardWidgetsConfig,
   DEFAULT_WIDGETS_CONFIG,
-} from "@/components/page/dashboard/CustomizeDashboardModal";
+} from "@/features/dashboard/components/CustomizeDashboardModal";
 
 const Dashboard = () => {
   const { profile, attendance, timetable, subjects } = useStudentData();

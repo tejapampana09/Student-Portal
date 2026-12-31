@@ -5,7 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/context/ThemeContext";
 import Logo from "../../public/icons/portal_logo.png";
-import ReportIssue from "@/components/page/settings/ReportIssue";
+import ReportIssue from "@/features/settings/components/ReportIssue";
 import { ErrorFallbackProps } from "@/components/utils/ErrorBoundary";
 import { Sun, Moon, Home, AlertCircle, Bug } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

@@ -38,7 +38,9 @@ yarn-debug.log*
 yarn-error.log*
 empty_classrooms.json
 .DS_Store
-Thumbs.dbuser-data.sh
+Thumbs.db
+user-data.sh
 mapping.json
 .vercel
 .env*
+!.env.example

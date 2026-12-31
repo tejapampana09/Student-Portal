@@ -2,16 +2,16 @@
 import { useEffect, useState } from "react";
 import { useStudentData } from "@/context/StudentContext";
 import { useLocalStorageContext } from "@/context/LocalStorageContext";
-import { useSubjectMaps } from "@/hooks/timetable/useSubjectMaps";
-import { useCurrentClass } from "@/hooks/timetable/useCurrentClass";
-import { useSubjectDialog } from "@/hooks/timetable/useSubjectDialog";
-import { SubjectDialog } from "@/components/page/timetable/SubjectDialog";
+import { useSubjectMaps } from "@/features/timetable/hooks/useSubjectMaps";
+import { useCurrentClass } from "@/features/timetable/hooks/useCurrentClass";
+import { useSubjectDialog } from "@/features/timetable/hooks/useSubjectDialog";
+import { SubjectDialog } from "@/features/timetable/components/SubjectDialog";
 import { TIME_SLOTS, WEEK_DAYS, ALL_DAYS, parseSubject, parseTime, formatCountdown } from "@/shared/utils/timetable";
 import { Badge } from "@/components/ui/badge";
 import { MapPin, Clock, ChevronLeft, ChevronRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { trimText } from "@/shared/utils/functions";
-import { CalendarSyncModal } from "@/components/page/timetable/CalendarSyncModal";
+import { CalendarSyncModal } from "@/features/timetable/components/CalendarSyncModal";
 
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 

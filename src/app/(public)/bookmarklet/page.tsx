@@ -2,18 +2,17 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { 
-  Sparkles, 
-  Copy, 
-  Check, 
-  Smartphone, 
-  Laptop, 
-  Apple, 
-  HelpCircle, 
-  ArrowRight, 
-  ShieldCheck, 
-  Zap, 
-  ExternalLink,
+import {
+  Sparkles,
+  Copy,
+  Check,
+  Smartphone,
+  Laptop,
+  Apple,
+  HelpCircle,
+  ArrowRight,
+  ShieldCheck,
+  Zap,
   Bookmark
 } from "lucide-react";
 import { Button } from "@/components/ui/button";

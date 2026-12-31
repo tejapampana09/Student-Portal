@@ -1,11 +1,10 @@
 "use client"
-import React, { useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import API from "@/lib/api/axiosClient"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Skeleton } from "@/components/ui/skeleton"
-import { DoorClosed, Sparkles, MapPin, Building, AlertTriangle } from "lucide-react"
+import { DoorClosed, AlertTriangle } from "lucide-react"
 
 type RoomItem = { room: string; type: string }
 type VacantResult = Record<string, RoomItem[]>

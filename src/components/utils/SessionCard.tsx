@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Loader2, Radio, Sparkles, Lock, KeyRound, Eye, EyeOff, LogIn } from "lucide-react";
+import { Loader2, Radio, Sparkles, KeyRound, Eye, EyeOff, LogIn } from "lucide-react";
 import { useToast } from "@/hooks/utils/useToast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

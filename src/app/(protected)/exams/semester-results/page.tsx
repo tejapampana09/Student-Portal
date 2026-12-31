@@ -3,7 +3,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import API from "@/lib/api/axiosClient";
 import SessionCard from "@/components/utils/SessionCard";
-import { useToast } from "@/hooks/utils/useToast";
 import { Button } from "@/components/ui/button";
 import { useSessionValidator } from "@/hooks/auth/useSessionValidator";
 import { AlertCircle, RefreshCw } from "lucide-react";
