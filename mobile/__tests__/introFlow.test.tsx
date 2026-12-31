@@ -1,21 +1,23 @@
 import { act } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
+import { Stack } from 'expo-router';
 import { createRoot } from 'test-renderer';
 import RootLayout from '../src/app/_layout';
 
 let mockAccount = false;
 let mockPath = '/';
+let mockFonts: [boolean, Error | null] = [true, null];
 
 jest.mock('expo-router', () => ({
   usePathname: () => mockPath,
-  Stack: Object.assign(() => null, { Screen: () => null, Protected: () => null }),
+  Stack: Object.assign(jest.fn(() => null), { Screen: () => null, Protected: () => null }),
 }));
 jest.mock('@/portal/client', () => ({
   session: { state: { get: () => (mockAccount ? mockSignedIn : mockGuest), subscribe: () => () => {} } },
 }));
 const mockGuest = { account: null };
 const mockSignedIn = { account: {} };
-jest.mock('@expo-google-fonts/poppins', () => ({ useFonts: () => [true] }));
+jest.mock('@expo-google-fonts/poppins', () => ({ useFonts: () => mockFonts }));
 jest.mock('@/storage/preferences', () => ({ usePreferences: () => ({ theme: 'dark' }) }));
 jest.mock('@/shared/lib/analytics', () => ({ startAnalytics: jest.fn(), trackScreen: jest.fn() }));
 jest.mock('@/shared/ui/toast', () => ({ ToastHost: () => null }));
@@ -29,6 +31,8 @@ describe('cold start', () => {
   beforeEach(() => {
     mockAccount = false;
     mockPath = '/';
+    mockFonts = [true, null];
+    jest.clearAllMocks();
     jest.useFakeTimers();
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
     root = createRoot();
@@ -37,6 +41,26 @@ describe('cold start', () => {
     await act(async () => root.unmount());
     jest.restoreAllMocks();
     jest.useRealTimers();
+  });
+
+  it('waits for Poppins before mounting screens and uses ExtraBold for the title', async () => {
+    mockFonts = [false, null];
+    await act(async () => root.render(<RootLayout />));
+    expect(Stack).not.toHaveBeenCalled();
+    expect(overlays()).toHaveLength(0);
+    mockFonts = [true, null];
+    await act(async () => root.render(<RootLayout />));
+    expect(Stack).toHaveBeenCalled();
+    const titles = root.container.queryAll(node => node.props.children === 'Student Portal');
+    expect(titles.some(node => StyleSheet.flatten(node.props.style)?.fontFamily === 'Poppins_800ExtraBold')).toBe(true);
+  });
+
+  it('still mounts login when the font loader fails', async () => {
+    mockPath = '/login';
+    mockFonts = [false, new Error('Font unavailable')];
+    await act(async () => root.render(<RootLayout />));
+    expect(Stack).toHaveBeenCalled();
+    expect(overlays()).toHaveLength(0);
   });
 
   it('skips the intro for a signed-in student and keeps it off after logout', async () => {
