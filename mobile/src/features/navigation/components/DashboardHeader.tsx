@@ -95,9 +95,10 @@ export function DashboardHeader({ blurTarget }: DashboardHeaderProps) {
               <Animated.View style={{ opacity: markPulse }}>
                 <Image source={portalLogo} style={styles.logo} resizeMode="contain" />
               </Animated.View>
-              <Text style={[styles.brandText, { color: isDark ? '#F8FAFC' : '#0F172A' }]}>
-                SRMAP <Text style={[styles.brandAccent, { color: isDark ? '#60A5FA' : '#2563EB' }]}>PORTAL</Text>
-              </Text>
+              <View style={styles.brandTitleRow}>
+                <Text style={[styles.brandText, { color: isDark ? '#F8FAFC' : '#0F172A' }]} numberOfLines={1}>SRMAP</Text>
+                <Text style={[styles.brandAccent, { color: isDark ? '#60A5FA' : '#2563EB' }]} numberOfLines={1}>PORTAL</Text>
+              </View>
             </TouchableOpacity>
 
             <View style={styles.actions}>
@@ -187,10 +188,11 @@ const styles = createStyles({
   scrim: { paddingHorizontal: 16 },
   feather: { height: 16, width: '100%' },
   bar: { height: TOP_BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 9, flexShrink: 0 },
+  brandTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 },
   logo: { width: 29, height: 29 },
-  brandText: { fontSize: 15, fontWeight: '800', letterSpacing: -0.35 },
-  brandAccent: { fontSize: 15, fontWeight: '800' },
+  brandText: { fontSize: 15, fontWeight: '800', letterSpacing: -0.2, paddingRight: 1 },
+  brandAccent: { fontSize: 15, fontWeight: '800', letterSpacing: -0.1, paddingRight: 2 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   round: { width: 34, height: 34, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   roundLight: { backgroundColor: 'rgba(255,255,255,0.88)', borderColor: 'rgba(15,23,42,0.08)' },

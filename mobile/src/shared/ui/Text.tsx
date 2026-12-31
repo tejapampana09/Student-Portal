@@ -28,9 +28,17 @@ function resolveFont(style: TextProps['style'] | TextInputProps['style']): TextS
 }
 
 export function Text({ style, ...props }: TextProps) {
-  return <NativeText maxFontSizeMultiplier={MAX_FONT_SCALE} style={[style, resolveFont(style)]} {...props} />;
+  return (
+    <NativeText
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      textBreakStrategy="simple"
+      android_hyphenationFrequency="none"
+      {...props}
+      style={[style, resolveFont(style)]}
+    />
+  );
 }
 
 export function TextInput({ style, ...props }: TextInputProps) {
-  return <NativeTextInput maxFontSizeMultiplier={MAX_FONT_SCALE} style={[style, resolveFont(style)]} {...props} />;
+  return <NativeTextInput maxFontSizeMultiplier={MAX_FONT_SCALE} {...props} style={[style, resolveFont(style)]} />;
 }

@@ -503,7 +503,7 @@ const styles = createStyles({
   photoDim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#020817' },
   brand: { position: 'absolute', left: 22, flexDirection: 'row', alignItems: 'center', gap: 9, zIndex: 4 },
   logo: { width: 32, height: 32, tintColor: '#FFFFFF' },
-  brandText: { fontSize: 17, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.4 },
+  brandText: { fontSize: 17, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.2, paddingRight: 2, flexShrink: 0 },
 
   welcome: {
     flex: 1,
@@ -525,8 +525,8 @@ const styles = createStyles({
     borderRadius: 999,
   },
   badgeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#38BDF8' },
-  badgeText: { fontSize: 10.5, fontWeight: '700', color: '#E0F2FE', letterSpacing: 1.4 },
-  heroTitle: { fontSize: 34, fontWeight: '800', color: '#FFFFFF', letterSpacing: -1.1, lineHeight: 40 },
+  badgeText: { fontSize: 10.5, fontWeight: '700', color: '#E0F2FE', letterSpacing: 1.1, paddingRight: 1 },
+  heroTitle: { fontSize: 34, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.5, lineHeight: 41 },
   heroSub: { fontSize: 14, color: 'rgba(226,232,240,0.86)', lineHeight: 21, marginBottom: 4 },
 
   quickList: {
@@ -581,10 +581,11 @@ const styles = createStyles({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 16,
     gap: 9,
   },
-  ctaText: { fontSize: 16.5, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.2 },
-  heroFooter: { fontSize: 11, color: 'rgba(203,213,225,0.72)', textAlign: 'center', lineHeight: 16, marginTop: 2 },
+  ctaText: { fontSize: 16.5, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.1, paddingRight: 2, flexShrink: 0 },
+  heroFooter: { width: '100%', fontSize: 11, color: 'rgba(203,213,225,0.72)', textAlign: 'center', lineHeight: 16, marginTop: 2 },
   heroLink: { color: '#93C5FD', fontWeight: '600' },
 
   sheetOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 10, justifyContent: 'flex-end' },
@@ -603,9 +604,9 @@ const styles = createStyles({
   handle: { width: 38, height: 4, borderRadius: 2, backgroundColor: UI.borderStrong },
   sheetScroll: { paddingHorizontal: 22, paddingTop: 6 },
   sheetHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  eyebrow: { fontSize: 11, fontWeight: '800', color: UI.blue, letterSpacing: 1.6, textTransform: 'uppercase' },
-  title: { fontSize: 30, fontWeight: '800', color: UI.ink, letterSpacing: -1, marginTop: 2 },
-  titleCompact: { fontSize: 24, letterSpacing: -0.8 },
+  eyebrow: { fontSize: 11, fontWeight: '800', color: UI.blue, letterSpacing: 1.2 },
+  title: { fontSize: 30, fontWeight: '800', color: UI.ink, letterSpacing: -0.4, marginTop: 2 },
+  titleCompact: { fontSize: 24, letterSpacing: -0.3 },
   closeBtn: {
     width: 34,
     height: 34,
@@ -625,6 +626,7 @@ const styles = createStyles({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 16,
     gap: 10,
     height: 54,
     borderRadius: 16,
@@ -637,9 +639,9 @@ const styles = createStyles({
     elevation: 4,
   },
   buttonBusy: { opacity: 0.65 },
-  buttonText: { fontSize: 16, fontWeight: '800', color: '#FFFFFF' },
+  buttonText: { fontSize: 16, fontWeight: '800', color: '#FFFFFF', paddingRight: 2, flexShrink: 0 },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, marginTop: 4, paddingHorizontal: 4 },
   noteText: { flex: 1, fontSize: 12, color: UI.muted, lineHeight: 17 },
-  footer: { fontSize: 11, color: UI.subtle, textAlign: 'center', lineHeight: 17, marginTop: 2 },
+  footer: { width: '100%', fontSize: 11, color: UI.subtle, textAlign: 'center', lineHeight: 17, marginTop: 2 },
   link: { color: UI.blue, fontWeight: '600' },
 });

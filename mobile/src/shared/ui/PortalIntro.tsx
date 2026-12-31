@@ -219,9 +219,9 @@ const styles = StyleSheet.create({
   veil: { position: 'absolute', left: 0, right: 0, top: 0, height: '40%' },
   shadow: { position: 'absolute', width: 180, height: 32 },
   mark: { position: 'absolute', width: 288, height: 288 },
-  caption: { position: 'absolute', alignItems: 'center' },
-  title: { fontSize: 29, lineHeight: 39, fontWeight: '800', letterSpacing: -1.3, color: '#0D2046' },
+  caption: { position: 'absolute', left: 0, right: 0, paddingHorizontal: 24, alignItems: 'center' },
+  title: { width: '100%', textAlign: 'center', fontSize: 29, lineHeight: 39, fontWeight: '800', letterSpacing: -0.4, color: '#0D2046' },
   titleDark: { color: '#F3F7FF' },
   universityDark: { color: '#98C5FF' },
-  university: { marginTop: 5, fontSize: 10, fontWeight: '700', letterSpacing: 2.45, color: '#456CB1' },
+  university: { width: '100%', textAlign: 'center', marginTop: 5, fontSize: 10, lineHeight: 15, fontWeight: '700', letterSpacing: 1.8, color: '#456CB1' },
 });

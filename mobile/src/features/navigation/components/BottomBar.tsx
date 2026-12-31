@@ -137,7 +137,7 @@ export function BottomBar({ tabs, active, onSelect, blurTarget }: NavigationProp
                 {moreActive ? <ActiveCircle id="dock-more" /> : null}
                 <MoreHorizontal size={16} color={moreActive ? '#FFFFFF' : idleIcon} strokeWidth={moreActive ? 2.1 : 1.75} />
               </View>
-              <Text style={[styles.label, { color: moreActive ? activeLabel : idleLabel }, moreActive && styles.labelActive]} numberOfLines={1}>
+              <Text style={[styles.label, { color: moreActive ? activeLabel : idleLabel }, moreActive && styles.labelActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 More
               </Text>
             </TouchableOpacity>
@@ -175,6 +175,6 @@ const styles = createStyles({
   item: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 4 },
   iconWrap: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   activeCircle: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  label: { fontSize: 9.5, lineHeight: 11, marginTop: 2, fontWeight: '500' },
+  label: { width: '100%', textAlign: 'center', fontSize: 9.5, lineHeight: 12, marginTop: 2, fontWeight: '500', paddingHorizontal: 1 },
   labelActive: { fontWeight: '700' },
 });
