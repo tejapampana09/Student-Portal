@@ -23,6 +23,7 @@ jest.mock('expo-linking', () => ({
   addEventListener: () => ({ remove() {} }),
 }));
 jest.mock('@/features/intro/components/PortalIntro', () => ({ PortalIntro: () => null }));
+jest.mock('@/features/updates', () => ({ UpdatePromptHost: () => null }));
 jest.mock('@/shared/ui/toast', () => ({ ToastHost: () => null }));
 jest.mock('@/shared/lib/analytics', () => ({ startAnalytics: jest.fn(), trackScreen: jest.fn() }));
 const mockPreferences = { startPage: 'last', lastPage: 'marks' };

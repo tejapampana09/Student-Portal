@@ -1,0 +1,14 @@
+{
+  "versionCode": 34,
+  "versionName": "1.1.1",
+  "apkUrl": "https://raw.githubusercontent.com/tejapampana09/Srmapi-Student-UI/main/Srmapi-Student-UI.apk",
+  "sha256": "94ae639034ecb9ee2968e3dcda4abfdaca20ab7ff2c23622f74f80b95327ce4a",
+  "publishedAt": "2027-01-02T02:37:00+05:30",
+  "changelog": [
+    "In-app APK Auto-Updater with live progress bar & direct Android installer",
+    "Zero-login PDF & image previews inside app (pdf.js + Drive OAuth token)",
+    "Classroom Docs grouped per subject & exact Topics (Lab Exercises, Materials, Syllabus) with dates",
+    "Full-screen scrollable Subject Modal (Classwork · Stream · Docs) — removed redundant Messages tab",
+    "Fixed Gmail attachment filenames & sizes inside horizontal preview chips"
+  ]
+}

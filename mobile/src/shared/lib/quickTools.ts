@@ -1,5 +1,17 @@
 import { DeviceEventEmitter, NativeModules, Platform } from 'react-native';
 
+export interface ApkProgressEvent {
+  received: number;
+  total: number;
+  percent: number;
+}
+
+export interface ApkDownloadResult {
+  status: 'INSTALLING' | 'NEEDS_PERMISSION';
+  path: string;
+  bytes: number;
+}
+
 export function setShakeCaptureEnabled(enabled: boolean): void {
   if (Platform.OS !== 'android') return;
   try {
@@ -32,4 +44,32 @@ export async function setAndroidAlarm({
     throw new Error('Smart Alarm works only inside the installed Android APK.');
   }
   return Boolean(await mod.setSmartAlarm(hour, minute, message, skipUi));
+}
+
+export function subscribeApkProgress(onProgress: (event: ApkProgressEvent) => void): () => void {
+  if (Platform.OS !== 'android') return () => {};
+  const sub = DeviceEventEmitter.addListener('portalApkProgress', onProgress);
+  return () => sub.remove();
+}
+
+export async function downloadAndInstallApk(apkUrl: string): Promise<ApkDownloadResult> {
+  if (Platform.OS !== 'android') {
+    throw new Error('In-app APK updates are supported on Android only.');
+  }
+  const mod = NativeModules.PortalTools;
+  if (!mod?.downloadAndInstallApk) {
+    throw new Error('In-app updater requires the installed Android APK (v34+).');
+  }
+  return (await mod.downloadAndInstallApk(apkUrl)) as ApkDownloadResult;
+}
+
+export async function installLocalApk(filePath: string): Promise<'INSTALLING' | 'NEEDS_PERMISSION'> {
+  if (Platform.OS !== 'android') {
+    throw new Error('In-app APK updates are supported on Android only.');
+  }
+  const mod = NativeModules.PortalTools;
+  if (!mod?.installLocalApk) {
+    throw new Error('In-app installer is unavailable.');
+  }
+  return (await mod.installLocalApk(filePath)) as 'INSTALLING' | 'NEEDS_PERMISSION';
 }

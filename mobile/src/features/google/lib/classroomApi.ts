@@ -2,6 +2,12 @@ import { getGoogleAccessToken, googleFetchJson } from './googleAuth';
 
 export type AttachmentSource = 'Material' | 'Message' | 'Task' | 'Submitted';
 
+export interface MobileTopic {
+  topicId: string;
+  name: string;
+  updateTime?: string;
+}
+
 export interface MobileAttachment {
   id: string;
   title: string;
@@ -10,8 +16,11 @@ export interface MobileAttachment {
   courseId: string;
   courseName: string;
   uploadedAt: string;
+  postedLabel?: string;
   subtitle?: string;
   source?: AttachmentSource;
+  topicId?: string;
+  topicName?: string;
 }
 
 export interface MobileAnnouncement {
@@ -30,16 +39,33 @@ export interface MobileAssignment {
   courseName: string;
   title: string;
   description?: string;
+  createdAt: string;
+  postedLabel: string;
   dueLabel: string;
   dueMs: number | null;
   maxPoints?: number;
   url?: string;
+  topicId?: string;
+  topicName?: string;
   submissionId?: string;
   submissionState: 'ASSIGNED' | 'TURNED_IN' | 'RETURNED';
   grade?: number;
   isOverdue: boolean;
   attachments: MobileAttachment[];
   submittedAttachments: MobileAttachment[];
+}
+
+export interface MobileMaterialPost {
+  id: string;
+  courseId: string;
+  courseName: string;
+  title: string;
+  description?: string;
+  createdAt: string;
+  postedLabel: string;
+  topicId?: string;
+  topicName?: string;
+  attachments: MobileAttachment[];
 }
 
 export interface ClassroomSyncIssue {
@@ -58,11 +84,20 @@ export interface MobileCourse {
   descriptionHeading?: string;
   updateTime?: string;
   url?: string;
+  topics: MobileTopic[];
+  topicsForbidden?: boolean;
   announcements: MobileAnnouncement[];
   assignments: MobileAssignment[];
+  materialPosts: MobileMaterialPost[];
   materials: MobileAttachment[];
   syncIssues: ClassroomSyncIssue[];
   detailsLoaded: boolean;
+}
+
+export interface TopicSection<T> {
+  key: string;
+  title: string;
+  items: T[];
 }
 
 export interface UploadResult {
@@ -91,14 +126,38 @@ interface RawCourse {
   updateTime?: string;
 }
 
+export function formatPostedDate(iso?: string): string {
+  if (!iso) return '';
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  try {
+    return `Posted ${new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  } catch {
+    return `Posted ${new Date(ts).toISOString().slice(0, 10)}`;
+  }
+}
+
+export function shortCourseLabel(name: string): string {
+  const codeMatch = name.match(/\b([A-Z]{2,5}\s*-?\s*\d{3}[A-Z]?)\b/);
+  if (codeMatch?.[1]) return codeMatch[1].replace(/\s+/g, ' ');
+  const cleaned = name
+    .replace(/^\d{4}(-\d{2})?[_\s-]*/, '')
+    .replace(/\s*-\s*\d+$/, '')
+    .trim();
+  return cleaned.length > 18 ? `${cleaned.slice(0, 16)}…` : cleaned || name;
+}
+
 function parseAttachments(
   raw: RawMaterial[] | undefined,
   courseId: string,
   courseName: string,
   uploadedAt: string,
-  source: AttachmentSource
+  source: AttachmentSource,
+  topicId?: string,
+  topicName?: string
 ): MobileAttachment[] {
   const out: MobileAttachment[] = [];
+  const postedLabel = formatPostedDate(uploadedAt);
   for (const item of raw ?? []) {
     if (item.driveFile?.driveFile) {
       const df = item.driveFile.driveFile;
@@ -106,7 +165,19 @@ function parseAttachments(
       const url = df.alternateLink || (df.id ? `https://drive.google.com/file/d/${df.id}/view` : '');
       if (!url) continue;
       const isPdf = title.toLowerCase().endsWith('.pdf') || url.toLowerCase().includes('.pdf');
-      out.push({ id: df.id || `${source}-${title}`, title, type: isPdf ? 'PDF' : 'Drive', url, courseId, courseName, uploadedAt, source });
+      out.push({
+        id: df.id || `${source}-${title}`,
+        title,
+        type: isPdf ? 'PDF' : 'Drive',
+        url,
+        courseId,
+        courseName,
+        uploadedAt,
+        postedLabel,
+        source,
+        topicId,
+        topicName,
+      });
     } else if (item.link?.url) {
       out.push({
         id: item.link.url,
@@ -116,7 +187,10 @@ function parseAttachments(
         courseId,
         courseName,
         uploadedAt,
+        postedLabel,
         source,
+        topicId,
+        topicName,
       });
     } else if (item.youtubeVideo?.id || item.youtubeVideo?.alternateLink) {
       const url = item.youtubeVideo.alternateLink || `https://youtube.com/watch?v=${item.youtubeVideo.id}`;
@@ -128,7 +202,10 @@ function parseAttachments(
         courseId,
         courseName,
         uploadedAt,
+        postedLabel,
         source,
+        topicId,
+        topicName,
       });
     } else if (item.form?.formUrl) {
       out.push({
@@ -139,7 +216,10 @@ function parseAttachments(
         courseId,
         courseName,
         uploadedAt,
+        postedLabel,
         source,
+        topicId,
+        topicName,
       });
     }
   }
@@ -153,12 +233,11 @@ function formatDue(
   if (!dueDate?.year || !dueDate.month || !dueDate.day) {
     return { label: 'No due date', ms: null };
   }
-  // Google Classroom API returns due dates/times in UTC.
   const ms = Date.UTC(dueDate.year, dueDate.month - 1, dueDate.day, dueTime?.hours ?? 23, dueTime?.minutes ?? 59);
   const d = new Date(ms);
   try {
     return {
-      label: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
+      label: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
       ms,
     };
   } catch {
@@ -180,7 +259,7 @@ export function formatShortDue(dueMs: number | null): string {
   const diffHours = Math.round(diffMs / 3600000);
   if (diffHours < 24) return diffHours <= 1 ? 'Due in <1h' : `Due in ${diffHours}h`;
   const diffDays = Math.ceil(diffMs / 86400000);
-  if (diffDays === 1) return `Due tomorrow`;
+  if (diffDays === 1) return 'Due tomorrow';
   return `Due ${datePart}`;
 }
 
@@ -202,14 +281,99 @@ export function collectCourseDocs(course: MobileCourse): MobileAttachment[] {
     all.push(item);
   };
   for (const m of course.materials) pushUnique({ ...m, source: m.source ?? 'Material' });
-  for (const a of course.announcements) {
-    for (const att of a.attachments) pushUnique({ ...att, source: att.source ?? 'Message' });
-  }
   for (const cw of course.assignments) {
     for (const att of cw.attachments) pushUnique({ ...att, source: att.source ?? 'Task' });
     for (const att of cw.submittedAttachments) pushUnique({ ...att, source: att.source ?? 'Submitted' });
   }
+  for (const a of course.announcements) {
+    for (const att of a.attachments) pushUnique({ ...att, source: att.source ?? 'Message' });
+  }
   return all.sort((a, b) => (Date.parse(b.uploadedAt) || 0) - (Date.parse(a.uploadedAt) || 0));
+}
+
+function defaultTopicForAttachment(att: MobileAttachment): string {
+  if (att.topicName) return att.topicName;
+  if (att.source === 'Submitted') return 'Your Submissions';
+  if (att.source === 'Task') return 'Assignments';
+  if (att.source === 'Message') return 'Stream Announcements';
+  return 'Materials';
+}
+
+export function groupCourseDocsByTopic(course: MobileCourse): TopicSection<MobileAttachment>[] {
+  const docs = collectCourseDocs(course);
+  if (!docs.length) return [];
+
+  const topicOrder = new Map<string, number>();
+  course.topics.forEach((t, idx) => topicOrder.set(t.name, idx));
+
+  const buckets = new Map<string, MobileAttachment[]>();
+  for (const doc of docs) {
+    const title = defaultTopicForAttachment(doc);
+    const list = buckets.get(title) ?? [];
+    list.push(doc);
+    buckets.set(title, list);
+  }
+
+  return Array.from(buckets.entries())
+    .map(([title, items]) => ({
+      key: `${course.id}-${title}`,
+      title,
+      items: items.sort((a, b) => (Date.parse(b.uploadedAt) || 0) - (Date.parse(a.uploadedAt) || 0)),
+    }))
+    .sort((a, b) => {
+      const aOrd = topicOrder.has(a.title) ? (topicOrder.get(a.title) as number) : 999;
+      const bOrd = topicOrder.has(b.title) ? (topicOrder.get(b.title) as number) : 999;
+      if (aOrd !== bOrd) return aOrd - bOrd;
+      return a.title.localeCompare(b.title);
+    });
+}
+
+export type ClassworkEntry =
+  | { kind: 'assignment'; id: string; sortMs: number; topicName: string; assignment: MobileAssignment }
+  | { kind: 'material'; id: string; sortMs: number; topicName: string; material: MobileMaterialPost };
+
+export function groupCourseClassworkByTopic(course: MobileCourse): TopicSection<ClassworkEntry>[] {
+  const topicOrder = new Map<string, number>();
+  course.topics.forEach((t, idx) => topicOrder.set(t.name, idx));
+
+  const buckets = new Map<string, ClassworkEntry[]>();
+  const add = (entry: ClassworkEntry) => {
+    const list = buckets.get(entry.topicName) ?? [];
+    list.push(entry);
+    buckets.set(entry.topicName, list);
+  };
+
+  for (const cw of course.assignments) {
+    add({
+      kind: 'assignment',
+      id: `cw-${cw.id}`,
+      sortMs: Date.parse(cw.createdAt) || cw.dueMs || 0,
+      topicName: cw.topicName || 'Assignments',
+      assignment: cw,
+    });
+  }
+  for (const m of course.materialPosts) {
+    add({
+      kind: 'material',
+      id: `mat-${m.id}`,
+      sortMs: Date.parse(m.createdAt) || 0,
+      topicName: m.topicName || 'Materials',
+      material: m,
+    });
+  }
+
+  return Array.from(buckets.entries())
+    .map(([title, items]) => ({
+      key: `${course.id}-cw-${title}`,
+      title,
+      items: items.sort((a, b) => b.sortMs - a.sortMs),
+    }))
+    .sort((a, b) => {
+      const aOrd = topicOrder.has(a.title) ? (topicOrder.get(a.title) as number) : 999;
+      const bOrd = topicOrder.has(b.title) ? (topicOrder.get(b.title) as number) : 999;
+      if (aOrd !== bOrd) return aOrd - bOrd;
+      return a.title.localeCompare(b.title);
+    });
 }
 
 function toIssue(
@@ -257,8 +421,10 @@ export async function fetchClassroomCourseList(): Promise<MobileCourse[]> {
       descriptionHeading: c.descriptionHeading,
       updateTime: c.updateTime,
       url: c.alternateLink,
+      topics: [],
       announcements: [],
       assignments: [],
+      materialPosts: [],
       materials: [],
       syncIssues: [],
       detailsLoaded: false,
@@ -270,7 +436,12 @@ async function fetchSingleCourseDetails(base: MobileCourse): Promise<MobileCours
   const courseName = base.name;
   const syncIssues: ClassroomSyncIssue[] = [];
 
-  const [annRes, cwRes, matRes, subRes] = await Promise.allSettled([
+  const [topicsRes, annRes, cwRes, matRes, subRes] = await Promise.allSettled([
+    fetchPaged<{ topicId?: string; name?: string; updateTime?: string }>(
+      `https://classroom.googleapis.com/v1/courses/${courseId}/topics?pageSize=100`,
+      'topic',
+      2
+    ),
     fetchPaged<{ id?: string; text?: string; alternateLink?: string; creationTime?: string; materials?: RawMaterial[] }>(
       `https://classroom.googleapis.com/v1/courses/${courseId}/announcements?pageSize=30`,
       'announcements',
@@ -282,6 +453,8 @@ async function fetchSingleCourseDetails(base: MobileCourse): Promise<MobileCours
       description?: string;
       alternateLink?: string;
       creationTime?: string;
+      updateTime?: string;
+      topicId?: string;
       maxPoints?: number;
       dueDate?: { year?: number; month?: number; day?: number };
       dueTime?: { hours?: number; minutes?: number };
@@ -296,6 +469,8 @@ async function fetchSingleCourseDetails(base: MobileCourse): Promise<MobileCours
       title?: string;
       description?: string;
       creationTime?: string;
+      updateTime?: string;
+      topicId?: string;
       materials?: RawMaterial[];
     }>(
       `https://classroom.googleapis.com/v1/courses/${courseId}/courseWorkMaterials?pageSize=50`,
@@ -315,6 +490,19 @@ async function fetchSingleCourseDetails(base: MobileCourse): Promise<MobileCours
       2
     ),
   ]);
+
+  const topics: MobileTopic[] = [];
+  const topicNameById = new Map<string, string>();
+  let topicsForbidden = false;
+  if (topicsRes.status === 'fulfilled') {
+    for (const t of topicsRes.value) {
+      if (!t.topicId || !t.name) continue;
+      topics.push({ topicId: t.topicId, name: t.name, updateTime: t.updateTime });
+      topicNameById.set(t.topicId, t.name);
+    }
+  } else if ((topicsRes.reason as { status?: number })?.status === 403) {
+    topicsForbidden = true;
+  }
 
   const subMap = new Map<
     string,
@@ -368,33 +556,60 @@ async function fetchSingleCourseDetails(base: MobileCourse): Promise<MobileCours
       const sub = subMap.get(cw.id);
       const state = sub?.state ?? 'ASSIGNED';
       const submitted = state === 'TURNED_IN' || state === 'RETURNED';
+      const createdAt = cw.creationTime || cw.updateTime || new Date().toISOString();
+      const topicName = cw.topicId ? topicNameById.get(cw.topicId) : undefined;
+      const submittedAttachments = (sub?.attachments ?? []).map(att => ({
+        ...att,
+        topicId: cw.topicId,
+        topicName: topicName || att.topicName,
+      }));
       assignments.push({
         id: cw.id,
         courseId,
         courseName,
         title: cw.title,
         description: cw.description?.trim(),
+        createdAt,
+        postedLabel: formatPostedDate(createdAt),
         dueLabel: due.label,
         dueMs: due.ms,
         maxPoints: cw.maxPoints,
         url: cw.alternateLink,
+        topicId: cw.topicId,
+        topicName,
         submissionId: sub?.id,
         submissionState: state,
         grade: sub?.grade,
         isOverdue: !!due.ms && due.ms < nowMs && !submitted,
-        attachments: parseAttachments(cw.materials, courseId, courseName, cw.creationTime || new Date().toISOString(), 'Task'),
-        submittedAttachments: sub?.attachments ?? [],
+        attachments: parseAttachments(cw.materials, courseId, courseName, createdAt, 'Task', cw.topicId, topicName),
+        submittedAttachments,
       });
     }
   } else {
     syncIssues.push(toIssue(courseId, courseName, 'tasks', cwRes.reason));
   }
 
+  const materialPosts: MobileMaterialPost[] = [];
   const materials: MobileAttachment[] = [];
   if (matRes.status === 'fulfilled') {
     for (const m of matRes.value) {
-      const created = m.creationTime || new Date().toISOString();
-      const parsed = parseAttachments(m.materials, courseId, courseName, created, 'Material');
+      const created = m.creationTime || m.updateTime || new Date().toISOString();
+      const topicName = m.topicId ? topicNameById.get(m.topicId) : undefined;
+      const parsed = parseAttachments(m.materials, courseId, courseName, created, 'Material', m.topicId, topicName);
+      if (m.id && m.title) {
+        materialPosts.push({
+          id: m.id,
+          courseId,
+          courseName,
+          title: m.title,
+          description: m.description?.trim(),
+          createdAt: created,
+          postedLabel: formatPostedDate(created),
+          topicId: m.topicId,
+          topicName,
+          attachments: parsed,
+        });
+      }
       for (const att of parsed) {
         materials.push({
           ...att,
@@ -408,8 +623,11 @@ async function fetchSingleCourseDetails(base: MobileCourse): Promise<MobileCours
 
   return {
     ...base,
+    topics,
+    topicsForbidden,
     announcements,
     assignments,
+    materialPosts,
     materials,
     syncIssues,
     detailsLoaded: true,
@@ -436,7 +654,6 @@ async function uploadBlobToDrive(uri: string, fileName: string, mimeType: string
   let token = await getGoogleAccessToken();
   const contentType = mimeType || 'application/octet-stream';
 
-  // Step 1: initiate resumable upload so large PDFs never inflate JS memory via base64.
   const initUpload = (bearer: string) =>
     fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,webViewLink', {
       method: 'POST',
@@ -547,7 +764,6 @@ export async function uploadDocumentForAssignment({
   } catch (error) {
     const status = (error as { status?: number })?.status;
     if (status === 403) {
-      // Real Google Classroom API policy: third-party apps cannot modify submissions on teacher-created coursework.
       return {
         driveId: drive.id,
         driveUrl: drive.webViewLink,

@@ -10,6 +10,7 @@ import {
 } from './googleAuth';
 
 const MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
+const MAX_INLINE_PREVIEW_BYTES = 18 * 1024 * 1024;
 
 function isDriveId(value?: string): boolean {
   return !!value && /^[a-zA-Z0-9_-]{15,}$/.test(value);
@@ -64,6 +65,16 @@ function safeName(raw: string, fallbackExt = ''): string {
   return cleaned;
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...sub);
+  }
+  return btoa(binary);
+}
+
 interface DriveMeta {
   id?: string;
   name?: string;
@@ -71,7 +82,21 @@ interface DriveMeta {
   size?: string;
 }
 
-export async function downloadAndOpenDriveDocument(attachment: MobileAttachment): Promise<{ fileName: string; uri: string }> {
+export interface DrivePreviewPayload {
+  kind: 'pdf' | 'image' | 'other';
+  fileName: string;
+  mimeType: string;
+  uri: string;
+  sizeBytes: number;
+  base64?: string;
+}
+
+async function fetchAuthenticatedDriveBytes(attachment: MobileAttachment): Promise<{
+  bytes: Uint8Array;
+  fileName: string;
+  mimeType: string;
+  uri: string;
+}> {
   const fileId = extractDriveFileId(attachment.url, attachment.id);
   if (!fileId) {
     throw new Error('This attachment is a web link, not a Google Drive file.');
@@ -131,26 +156,60 @@ export async function downloadAndOpenDriveDocument(attachment: MobileAttachment)
       const errBody = (await res.json()) as { error?: { message?: string } };
       if (errBody?.error?.message) detail = ` ${errBody.error.message}`;
     } catch {
-      // Keep status fallback.
+      // Keep HTTP status fallback.
     }
-    throw new Error(`Could not download document (${res.status}).${detail}`);
+    throw new Error(`Could not load document (${res.status}).${detail}`);
   }
 
   const buffer = await res.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
   const ext = isGoogleNative ? '.pdf' : attachment.type === 'PDF' ? '.pdf' : '';
   const fileName = safeName(meta.name || attachment.title, ext);
   const dir = new Directory(Paths.cache, 'student-portal', 'classroom-docs');
   dir.create({ intermediates: true, idempotent: true });
   const file = new File(dir, fileName);
-  await file.write(new Uint8Array(buffer));
+  await file.write(bytes);
 
-  const canShare = await Sharing.isAvailableAsync();
-  if (canShare) {
-    await Sharing.shareAsync(file.uri, {
-      mimeType: targetMime,
-      dialogTitle: fileName,
-    });
+  return { bytes, fileName, mimeType: targetMime, uri: file.uri };
+}
+
+export async function fetchDriveFileForPreview(attachment: MobileAttachment): Promise<DrivePreviewPayload> {
+  const { bytes, fileName, mimeType, uri } = await fetchAuthenticatedDriveBytes(attachment);
+  const lowerMime = mimeType.toLowerCase();
+  const lowerName = fileName.toLowerCase();
+  const isPdf = lowerMime.includes('pdf') || lowerName.endsWith('.pdf');
+  const isImage = lowerMime.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/.test(lowerName);
+
+  if (bytes.byteLength <= MAX_INLINE_PREVIEW_BYTES && (isPdf || isImage)) {
+    return {
+      kind: isPdf ? 'pdf' : 'image',
+      fileName,
+      mimeType: isPdf ? 'application/pdf' : mimeType,
+      uri,
+      sizeBytes: bytes.byteLength,
+      base64: bytesToBase64(bytes),
+    };
   }
 
-  return { fileName, uri: file.uri };
+  return {
+    kind: 'other',
+    fileName,
+    mimeType,
+    uri,
+    sizeBytes: bytes.byteLength,
+  };
+}
+
+export async function shareLocalDocument(uri: string, mimeType: string, fileName: string): Promise<void> {
+  const canShare = await Sharing.isAvailableAsync();
+  if (!canShare) {
+    throw new Error('Sharing is not available on this device.');
+  }
+  await Sharing.shareAsync(uri, { mimeType, dialogTitle: fileName });
+}
+
+export async function downloadAndOpenDriveDocument(attachment: MobileAttachment): Promise<{ fileName: string; uri: string }> {
+  const { fileName, mimeType, uri } = await fetchAuthenticatedDriveBytes(attachment);
+  await shareLocalDocument(uri, mimeType, fileName);
+  return { fileName, uri };
 }

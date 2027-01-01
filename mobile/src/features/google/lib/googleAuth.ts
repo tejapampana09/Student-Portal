@@ -7,6 +7,7 @@ export const GMAIL_SCOPES = [
 ];
 
 export const DRIVE_READ_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+export const TOPICS_SCOPE = 'https://www.googleapis.com/auth/classroom.topics.readonly';
 
 export const CLASSROOM_SCOPES = [
   'https://www.googleapis.com/auth/classroom.courses.readonly',
@@ -30,7 +31,7 @@ function ensureConfigured(): void {
   if (configured) return;
   const iosClientId = process.env.EXPO_PUBLIC_IOS_CLIENT_ID || undefined;
   GoogleSignin.configure({
-    scopes: [...GMAIL_SCOPES, ...CLASSROOM_SCOPES, DRIVE_READ_SCOPE],
+    scopes: [...GMAIL_SCOPES, ...CLASSROOM_SCOPES, DRIVE_READ_SCOPE, TOPICS_SCOPE],
     iosClientId,
   });
   configured = true;

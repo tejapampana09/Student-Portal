@@ -74,6 +74,12 @@ const TILE_ICON_XML = `<?xml version="1.0" encoding="utf-8"?>
 </vector>
 `;
 
+const UPDATE_PATHS_XML = `<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+  <cache-path name="apk_updates" path="updates/" />
+</paths>
+`;
+
 const TILE_SERVICE_KT = `package ${PKG}
 
 import android.app.PendingIntent
@@ -132,17 +138,26 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.AlarmClock
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 import kotlin.math.sqrt
 
 class PortalToolsModule(private val reactContext: ReactApplicationContext) :
@@ -239,6 +254,45 @@ class PortalToolsModule(private val reactContext: ReactApplicationContext) :
     }
   }
 
+  private fun emitProgress(received: Long, total: Long) {
+    try {
+      val map = Arguments.createMap().apply {
+        putDouble("received", received.toDouble())
+        putDouble("total", total.toDouble())
+        val pct = if (total > 0L) ((received * 100.0) / total.toDouble()).coerceIn(0.0, 100.0) else -1.0
+        putDouble("percent", pct)
+      }
+      reactContext
+        .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+        .emit("portalApkProgress", map)
+    } catch (_: Throwable) {
+    }
+  }
+
+  private fun launchApkInstaller(apkFile: File): String {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !reactContext.packageManager.canRequestPackageInstalls()) {
+      val settingsIntent = Intent(
+        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+        Uri.parse("package:" + reactContext.packageName)
+      ).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+      }
+      reactContext.startActivity(settingsIntent)
+      return "NEEDS_PERMISSION"
+    }
+    val uri = FileProvider.getUriForFile(
+      reactContext,
+      reactContext.packageName + ".updateprovider",
+      apkFile
+    )
+    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+      setDataAndType(uri, "application/vnd.android.package-archive")
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+    }
+    reactContext.startActivity(installIntent)
+    return "INSTALLING"
+  }
+
   @ReactMethod
   fun setShakeEnabled(enabled: Boolean) {
     shakeEnabled = enabled
@@ -263,6 +317,98 @@ class PortalToolsModule(private val reactContext: ReactApplicationContext) :
       }
     } catch (e: Throwable) {
       promise.reject("ALARM_ERROR", e.message ?: "Could not open Clock app.")
+    }
+  }
+
+  @ReactMethod
+  fun downloadAndInstallApk(apkUrl: String, promise: Promise) {
+    thread(start = true, name = "portal-apk-updater") {
+      var conn: HttpURLConnection? = null
+      try {
+        var currentUrl = apkUrl
+        var redirects = 0
+        while (redirects < 5) {
+          conn?.disconnect()
+          val url = URL(currentUrl)
+          val c = (url.openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 20000
+            readTimeout = 30000
+            setRequestProperty("User-Agent", "SRMAP-Student-Portal-Updater")
+          }
+          conn = c
+          val code = c.responseCode
+          if (code in listOf(301, 302, 303, 307, 308)) {
+            val loc = c.getHeaderField("Location") ?: throw IllegalStateException("Redirect missing location.")
+            currentUrl = URL(url, loc).toString()
+            redirects += 1
+            continue
+          }
+          if (code !in 200..299) {
+            throw IllegalStateException("Download failed (HTTP $code).")
+          }
+          break
+        }
+
+        val activeConn = conn ?: throw IllegalStateException("Could not open connection.")
+        val total = activeConn.contentLengthLong
+        val updateDir = File(reactContext.cacheDir, "updates").apply { mkdirs() }
+        val apkFile = File(updateDir, "student-portal-update.apk")
+        if (apkFile.exists()) apkFile.delete()
+
+        var received = 0L
+        var lastEmit = 0L
+        activeConn.inputStream.use { input ->
+          FileOutputStream(apkFile).use { output ->
+            val buf = ByteArray(32 * 1024)
+            while (true) {
+              val n = input.read(buf)
+              if (n <= 0) break
+              output.write(buf, 0, n)
+              received += n
+              val now = System.currentTimeMillis()
+              if (now - lastEmit > 140L || (total > 0L && received >= total)) {
+                lastEmit = now
+                emitProgress(received, total)
+              }
+            }
+          }
+        }
+        if (received < 1024 * 100) {
+          throw IllegalStateException("Downloaded APK looks incomplete.")
+        }
+        emitProgress(received, if (total > 0L) total else received)
+
+        val status = launchApkInstaller(apkFile)
+        val result = Arguments.createMap().apply {
+          putString("status", status)
+          putString("path", apkFile.absolutePath)
+          putDouble("bytes", received.toDouble())
+        }
+        promise.resolve(result)
+      } catch (e: Throwable) {
+        promise.reject("UPDATE_ERROR", e.message ?: "Failed to download update.")
+      } finally {
+        try {
+          conn?.disconnect()
+        } catch (_: Throwable) {
+        }
+      }
+    }
+  }
+
+  @ReactMethod
+  fun installLocalApk(filePath: String, promise: Promise) {
+    try {
+      val file = File(filePath)
+      if (!file.exists()) {
+        promise.reject("MISSING_APK", "Downloaded update file was cleared. Please download again.")
+        return
+      }
+      val status = launchApkInstaller(file)
+      promise.resolve(status)
+    } catch (e: Throwable) {
+      promise.reject("INSTALL_ERROR", e.message ?: "Could not launch Android installer.")
     }
   }
 
@@ -300,6 +446,7 @@ module.exports = function withQuickTools(config) {
   let next = withDangerousMod(config, ['android', result => {
     const src = path.join(result.modRequest.platformProjectRoot, 'app', 'src', 'main');
     write(path.join(src, 'res', 'drawable'), 'portal_tile_icon.xml', TILE_ICON_XML);
+    write(path.join(src, 'res', 'xml'), 'portal_update_paths.xml', UPDATE_PATHS_XML);
     const javaDir = path.join(src, 'java', ...PKG_PATH.split('/'));
     write(javaDir, 'CaptureTileService.kt', TILE_SERVICE_KT);
     write(javaDir, 'PortalToolsModule.kt', MODULE_KT);
@@ -312,7 +459,8 @@ module.exports = function withQuickTools(config) {
     manifest['uses-permission'] = manifest['uses-permission'] || [];
     const alarmPerm = 'com.android.permission.SET_ALARM';
     const vibratePerm = 'android.permission.VIBRATE';
-    for (const perm of [alarmPerm, vibratePerm]) {
+    const installPerm = 'android.permission.REQUEST_INSTALL_PACKAGES';
+    for (const perm of [alarmPerm, vibratePerm, installPerm]) {
       if (!manifest['uses-permission'].some(item => item.$ && item.$['android:name'] === perm)) {
         manifest['uses-permission'].push({ $: { 'android:name': perm } });
       }
@@ -349,6 +497,27 @@ module.exports = function withQuickTools(config) {
         'intent-filter': [
           {
             action: [{ $: { 'android:name': 'android.service.quicksettings.action.QS_TILE' } }],
+          },
+        ],
+      });
+    }
+
+    app.provider = app.provider || [];
+    const auth = '${applicationId}.updateprovider';
+    if (!app.provider.some(item => item.$ && item.$['android:authorities'] === auth)) {
+      app.provider.push({
+        $: {
+          'android:name': 'androidx.core.content.FileProvider',
+          'android:authorities': auth,
+          'android:exported': 'false',
+          'android:grantUriPermissions': 'true',
+        },
+        'meta-data': [
+          {
+            $: {
+              'android:name': 'android.support.FILE_PROVIDER_PATHS',
+              'android:resource': '@xml/portal_update_paths',
+            },
           },
         ],
       });

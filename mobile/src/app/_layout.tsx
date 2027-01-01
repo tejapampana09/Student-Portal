@@ -16,6 +16,7 @@ import { session } from '@/portal/client';
 import { startAnalytics, trackScreen } from '@/shared/lib/analytics';
 import { useStore } from '@/shared/lib/store';
 import { PortalIntro } from '@/features/intro/components/PortalIntro';
+import { UpdatePromptHost } from '@/features/updates';
 import { ToastHost } from '@/shared/ui/toast';
 import { usePreferences } from '@/storage/preferences';
 
@@ -69,6 +70,7 @@ export default function RootLayout() {
         <Stack.Screen name="terms" />
       </Stack>
       <ToastHost />
+      <UpdatePromptHost active={ready && !launching} />
       <StatusBar style={isDark ? 'light' : 'dark'} />
       {launching && <PortalIntro active={onEntry} dark={isDark} onFinish={finishIntro} />}
     </View>

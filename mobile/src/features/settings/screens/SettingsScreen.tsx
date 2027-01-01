@@ -8,6 +8,7 @@ import { getHolidayForDate } from '@/features/calendar';
 import { buildWidgetSnapshot } from '@/features/navigation';
 import { cancelClassReminders, getRemindersEnabled, saveRemindersEnabled, syncClassReminders } from '@/features/profile';
 import { planTomorrowAlarm } from '@/features/timetable';
+import { checkForAppUpdate, getInstalledVersionLabel, UpdatePromptModal, type RemoteAppUpdate } from '@/features/updates';
 import { session } from '@/portal/client';
 import { toPortalError } from '@/portal/http/errors';
 import { clearHistory } from '@/records/history';
@@ -20,7 +21,7 @@ import { useStore } from '@/shared/lib/store';
 import { Chips } from '@/shared/ui/Chips';
 import { Dialog } from '@/shared/ui/Dialog';
 import { Text } from '@/shared/ui/Text';
-import { AlarmClock, Bell, ChevronRight, Fingerprint, LogOut, RefreshCw, ShieldAlert, Smartphone, Trash2, User } from '@/shared/ui/icons';
+import { AlarmClock, Bell, ChevronRight, Download, Fingerprint, LogOut, RefreshCw, ShieldAlert, Smartphone, Trash2, User } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 import { useChromePadding } from '@/shared/ui/theme';
 import { setPreferences, usePreferences, type StartPage } from '@/storage/preferences';
@@ -62,6 +63,22 @@ export function SettingsScreen() {
   const [reminders, setReminders] = useState(() => getRemindersEnabled(account));
   const [togglingReminders, setTogglingReminders] = useState(false);
   const [togglingBiometric, setTogglingBiometric] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<RemoteAppUpdate | null>(null);
+
+  const checkUpdates = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    try {
+      const found = await checkForAppUpdate({ ignoreSnooze: true });
+      if (found) setAvailableUpdate(found);
+      else toast.success(`You are on the latest build (${getInstalledVersionLabel()})!`);
+    } catch {
+      toast.error('Could not check for updates right now.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const toggleReminders = async (next: boolean) => {
     if (!account || togglingReminders) return;
@@ -284,6 +301,14 @@ export function SettingsScreen() {
           </View>
           <ChevronRight size={17} color="#94A3B8" />
         </TouchableOpacity>
+        <TouchableOpacity style={[styles.actionRow, styles.divider]} onPress={() => void checkUpdates()} disabled={checkingUpdate} accessibilityRole="button">
+          <Download size={18} color="#059669" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>{checkingUpdate ? 'Checking updates…' : 'Check for updates'}</Text>
+            <Text style={styles.actionSub}>{getInstalledVersionLabel()} · In-app APK updater</Text>
+          </View>
+          <ChevronRight size={17} color="#94A3B8" />
+        </TouchableOpacity>
         <TouchableOpacity style={[styles.actionRow, styles.divider]} onPress={relogin} disabled={renewing} accessibilityRole="button">
           <RefreshCw size={18} color="#2563EB" />
           <Text style={styles.actionText}>{renewing ? 'Connecting…' : 'Reconnect session'}</Text>
@@ -371,6 +396,7 @@ export function SettingsScreen() {
         }}
       />
       <Dialog visible={!!question} title={question?.title ?? ''} message={question?.message} onClose={() => setQuestion(null)} cancelLabel="Cancel" confirmLabel={question?.action} onConfirm={() => { question?.run(); setQuestion(null); }} />
+      <UpdatePromptModal update={availableUpdate} onClose={() => setAvailableUpdate(null)} />
     </ScrollView>
   );
 }

@@ -60,7 +60,13 @@ describe('Gmail HTML formatting and inline images', () => {
 describe('Classroom docs aggregation and due dates', () => {
   const course: MobileCourse = {
     id: 'c1',
-    name: 'CSE 309 - Advanced Java',
+    name: '2024 - ADVANCED JAVA PROGRAMMING - CSE 309',
+    topics: [
+      { topicId: 't1', name: 'Syllabus' },
+      { topicId: 't2', name: 'Materials' },
+      { topicId: 't3', name: 'Lab Exercises' },
+    ],
+    materialPosts: [],
     detailsLoaded: true,
     syncIssues: [],
     materials: [
@@ -73,6 +79,8 @@ describe('Classroom docs aggregation and due dates', () => {
         courseName: 'CSE 309',
         uploadedAt: '2027-01-01T10:00:00Z',
         source: 'Material',
+        topicId: 't2',
+        topicName: 'Materials',
       },
     ],
     announcements: [
@@ -102,6 +110,8 @@ describe('Classroom docs aggregation and due dates', () => {
             courseName: 'CSE 309',
             uploadedAt: '2027-01-01T12:00:00Z',
             source: 'Message',
+            topicId: 't3',
+            topicName: 'Lab Exercises',
           },
         ],
       },
@@ -112,6 +122,8 @@ describe('Classroom docs aggregation and due dates', () => {
         courseId: 'c1',
         courseName: 'CSE 309',
         title: 'Later Task',
+        createdAt: '2027-01-01T08:00:00Z',
+        postedLabel: 'Posted 1 Jan 2027',
         dueLabel: '10 Jan',
         dueMs: Date.UTC(2027, 0, 10),
         submissionState: 'ASSIGNED',
@@ -124,10 +136,14 @@ describe('Classroom docs aggregation and due dates', () => {
         courseId: 'c1',
         courseName: 'CSE 309',
         title: 'Earlier Lab',
+        createdAt: '2027-01-01T09:00:00Z',
+        postedLabel: 'Posted 1 Jan 2027',
         dueLabel: '3 Jan',
         dueMs: Date.UTC(2027, 0, 3),
         submissionState: 'ASSIGNED',
         isOverdue: false,
+        topicId: 't3',
+        topicName: 'Lab Exercises',
         attachments: [],
         submittedAttachments: [
           {
@@ -139,6 +155,8 @@ describe('Classroom docs aggregation and due dates', () => {
             courseName: 'CSE 309',
             uploadedAt: '2027-01-01T13:00:00Z',
             source: 'Submitted',
+            topicId: 't3',
+            topicName: 'Lab Exercises',
           },
         ],
       },
@@ -149,6 +167,16 @@ describe('Classroom docs aggregation and due dates', () => {
     const docs = collectCourseDocs(course);
     expect(docs).toHaveLength(3);
     expect(docs.map(d => d.title)).toEqual(['MySubmission.pdf', 'Lab Sheet.pdf', 'Unit 1 Notes.pdf']);
+  });
+
+  it('groups docs by exact Classroom topic order and builds short course labels', () => {
+    const { groupCourseDocsByTopic, shortCourseLabel } = jest.requireActual('../classroomApi') as {
+      groupCourseDocsByTopic: (c: MobileCourse) => { title: string; items: { title: string }[] }[];
+      shortCourseLabel: (name: string) => string;
+    };
+    const grouped = groupCourseDocsByTopic(course);
+    expect(grouped.map(g => g.title)).toEqual(['Materials', 'Lab Exercises']);
+    expect(shortCourseLabel(course.name)).toBe('CSE 309');
   });
 
   it('returns the earliest pending assignment for subject due preview', () => {

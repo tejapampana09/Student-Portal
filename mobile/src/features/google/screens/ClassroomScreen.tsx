@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
+  Modal,
   RefreshControl,
   ScrollView,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import { useRecord } from '@/records/records';
 import { createStyles } from '@/shared/lib/scale';
@@ -14,6 +16,8 @@ import { BottomSheet } from '@/shared/ui/BottomSheet';
 import { Text } from '@/shared/ui/Text';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ChevronDown,
   ChevronRight,
   CircleCheck,
   Clock,
@@ -41,6 +45,9 @@ import {
   fetchClassroomDetailsForCourses,
   formatShortDue,
   getNextDueAssignment,
+  groupCourseClassworkByTopic,
+  groupCourseDocsByTopic,
+  shortCourseLabel,
   uploadDocumentForAssignment,
   type ClassroomSyncIssue,
   type MobileAnnouncement,
@@ -59,9 +66,11 @@ import {
   getConnectedGoogleProfile,
   hasGoogleScopes,
   reconnectGoogleWithScopes,
+  TOPICS_SCOPE,
 } from '../lib/googleAuth';
 
-type SectionTab = 'classes' | 'messages' | 'tasks' | 'docs';
+type SectionTab = 'classes' | 'tasks' | 'docs';
+type CourseDetailTab = 'classwork' | 'stream' | 'docs';
 
 const COURSE_COLORS = ['#2563EB', '#7C3AED', '#059669', '#D97706', '#0891B2', '#DB2777'];
 
@@ -79,7 +88,7 @@ function shortDate(iso: string): string {
   const diffHr = Math.round(diffMin / 60);
   if (diffHr < 24) return `${diffHr}h ago`;
   try {
-    return new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    return new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   } catch {
     return '';
   }
@@ -107,6 +116,7 @@ function summarizeIssues(issues: ClassroomSyncIssue[]): string {
 
 export function ClassroomScreen() {
   const chrome = useChromePadding();
+  const insets = useSafeAreaInsets();
   const { theme } = usePreferences();
   const isDark = theme === 'dark';
   const schedule = useRecord('schedule');
@@ -122,7 +132,10 @@ export function ClassroomScreen() {
   const [allCourses, setAllCourses] = useState<MobileCourse[]>([]);
   const [currentOnly, setCurrentOnly] = useState(true);
   const [tab, setTab] = useState<SectionTab>('classes');
+  const [docsCourseFilter, setDocsCourseFilter] = useState<string>('all');
+  const [collapsedCourses, setCollapsedCourses] = useState<Record<string, boolean>>({});
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  const [courseTab, setCourseTab] = useState<CourseDetailTab>('classwork');
   const [previewAttachment, setPreviewAttachment] = useState<MobileAttachment | null>(null);
   const [downloadingDoc, setDownloadingDoc] = useState<string | null>(null);
   const [uploadResult, setUploadResult] = useState<{ result: UploadResult; assignmentUrl?: string } | null>(null);
@@ -227,10 +240,13 @@ export function ClassroomScreen() {
     [visibleCourses]
   );
 
-  const announcements = useMemo<MobileAnnouncement[]>(
-    () => visibleCourses
-      .flatMap(c => c.announcements)
-      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
+  const needsTopicsScope = useMemo(
+    () => visibleCourses.some(c => c.topicsForbidden),
+    [visibleCourses]
+  );
+
+  const announcementsCount = useMemo(
+    () => visibleCourses.reduce((sum, c) => sum + c.announcements.length, 0),
     [visibleCourses]
   );
 
@@ -249,28 +265,33 @@ export function ClassroomScreen() {
     [visibleCourses]
   );
 
-  const docs = useMemo<MobileAttachment[]>(
-    () => visibleCourses
-      .flatMap(collectCourseDocs)
-      .sort((a, b) => (Date.parse(b.uploadedAt) || 0) - (Date.parse(a.uploadedAt) || 0)),
+  const docsCount = useMemo(
+    () => visibleCourses.reduce((sum, c) => sum + collectCourseDocs(c).length, 0),
     [visibleCourses]
   );
 
   const stats = useMemo(() => ({
     pending: assignments.filter(a => a.submissionState === 'ASSIGNED').length,
     overdue: assignments.filter(a => a.isOverdue).length,
-    messages: announcements.length,
-    docs: docs.length,
-  }), [assignments, announcements, docs]);
+    messages: announcementsCount,
+    docs: docsCount,
+  }), [assignments, announcementsCount, docsCount]);
+
+  const filteredDocsCourses = useMemo(
+    () => (docsCourseFilter === 'all' ? visibleCourses : visibleCourses.filter(c => c.id === docsCourseFilter)),
+    [visibleCourses, docsCourseFilter]
+  );
 
   const handleToggleScope = (onlyCurrent: boolean) => {
     setCurrentOnly(onlyCurrent);
+    setDocsCourseFilter('all');
     if (!onlyCurrent) {
       void ensureCourseDetails(allCourses);
     }
   };
 
-  const handleOpenCourse = (course: MobileCourse) => {
+  const handleOpenCourse = (course: MobileCourse, initialTab: CourseDetailTab = 'classwork') => {
+    setCourseTab(initialTab);
     setSelectedCourseId(course.id);
     if (!course.detailsLoaded) {
       void ensureCourseDetails([course]);
@@ -281,7 +302,7 @@ export function ClassroomScreen() {
     setConnecting(true);
     setError(null);
     try {
-      const profile = await connectGoogleWithScopes(CLASSROOM_SCOPES);
+      const profile = await connectGoogleWithScopes([...CLASSROOM_SCOPES, TOPICS_SCOPE]);
       if (!profile) return;
       setEmailAddr(profile.email);
       setConnected(true);
@@ -299,7 +320,7 @@ export function ClassroomScreen() {
     setConnecting(true);
     setError(null);
     try {
-      const profile = await reconnectGoogleWithScopes(CLASSROOM_SCOPES);
+      const profile = await reconnectGoogleWithScopes([...CLASSROOM_SCOPES, TOPICS_SCOPE]);
       if (!profile) return;
       setEmailAddr(profile.email);
       setConnected(true);
@@ -309,6 +330,20 @@ export function ClassroomScreen() {
       const msg = describeGoogleError(err);
       setError(msg);
       toast.error(msg);
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const handleEnableTopics = async () => {
+    setConnecting(true);
+    try {
+      const profile = await connectGoogleWithScopes([TOPICS_SCOPE]);
+      if (!profile) return;
+      toast.success('Exact Classroom sections enabled!');
+      void loadClassroom(true, !currentOnly);
+    } catch (err) {
+      toast.error(describeGoogleError(err));
     } finally {
       setConnecting(false);
     }
@@ -373,18 +408,22 @@ export function ClassroomScreen() {
     }
   };
 
-  const renderAssignmentCard = (item: MobileAssignment) => {
+  const renderAssignmentCard = (item: MobileAssignment, showCourseTag = true) => {
     const accent = colorFor(item.courseName);
     const done = item.submissionState !== 'ASSIGNED';
     const isBusy = uploadingId === item.id;
     return (
       <View key={item.id} style={styles.card}>
         <View style={styles.cardTopRow}>
-          <View style={[styles.courseTag, { backgroundColor: `${accent}18` }]}>
-            <Text style={[styles.courseTagText, { color: accent }]} numberOfLines={1}>
-              {item.courseName}
-            </Text>
-          </View>
+          {showCourseTag ? (
+            <View style={[styles.courseTag, { backgroundColor: `${accent}18` }]}>
+              <Text style={[styles.courseTagText, { color: accent }]} numberOfLines={1}>
+                {shortCourseLabel(item.courseName)}
+              </Text>
+            </View>
+          ) : (
+            <Text style={styles.timeText}>{item.topicName || item.postedLabel}</Text>
+          )}
           <View
             style={[
               styles.statusPill,
@@ -400,17 +439,17 @@ export function ClassroomScreen() {
               {item.grade !== undefined
                 ? `${item.grade}${item.maxPoints ? `/${item.maxPoints}` : ''} pts`
                 : done
-                  ? 'Turned In'
+                  ? 'Handed in'
                   : item.isOverdue
-                    ? 'Overdue'
-                    : 'Pending'}
+                    ? 'Missing'
+                    : 'Assigned'}
             </Text>
           </View>
         </View>
 
         <Text style={styles.cardTitle}>{item.title}</Text>
         <Text style={[styles.dueText, item.isOverdue && styles.overdueText]}>
-          {item.dueLabel}{item.maxPoints ? ` · ${item.maxPoints} pts` : ''}
+          {item.dueLabel}{item.maxPoints ? ` · ${item.maxPoints} pts` : ''}{item.postedLabel && item.dueLabel === 'No due date' ? ` · ${item.postedLabel}` : ''}
         </Text>
         {item.description ? (
           <Text style={styles.cardBody} numberOfLines={4}>{item.description}</Text>
@@ -479,43 +518,39 @@ export function ClassroomScreen() {
     );
   };
 
-  const renderAnnouncementCard = (ann: MobileAnnouncement) => {
-    const accent = colorFor(ann.courseName);
-    return (
-      <View key={ann.id} style={styles.card}>
-        <View style={styles.cardTopRow}>
-          <View style={[styles.courseTag, { backgroundColor: `${accent}18` }]}>
-            <Text style={[styles.courseTagText, { color: accent }]} numberOfLines={1}>
-              {ann.courseName}
-            </Text>
-          </View>
-          <Text style={styles.timeText}>{shortDate(ann.createdAt)}</Text>
+  const renderAnnouncementCard = (ann: MobileAnnouncement) => (
+    <View key={ann.id} style={styles.card}>
+      <View style={styles.cardTopRow}>
+        <View style={styles.msgBadge}>
+          <Megaphone size={11} color="#2563EB" />
+          <Text style={styles.msgBadgeText}>Announcement</Text>
         </View>
-        <Text style={styles.cardBody} selectable>{ann.text}</Text>
-        {ann.attachments.length ? (
-          <View style={styles.attachWrap}>
-            {ann.attachments.map(att => (
-              <TouchableOpacity
-                key={att.id}
-                style={styles.attachChip}
-                activeOpacity={0.78}
-                onPress={() => setPreviewAttachment(att)}
-              >
-                <AttachmentIcon type={att.type} color={isDark ? '#60A5FA' : '#2563EB'} />
-                <Text style={styles.attachText} numberOfLines={1}>{att.title}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        ) : null}
-        {ann.url ? (
-          <TouchableOpacity style={styles.inlineLink} onPress={() => openUrl(ann.url)}>
-            <Text style={styles.inlineLinkText}>View in Classroom</Text>
-            <ExternalLink size={13} color={UI.blue} />
-          </TouchableOpacity>
-        ) : null}
+        <Text style={styles.timeText}>{shortDate(ann.createdAt)}</Text>
       </View>
-    );
-  };
+      <Text style={styles.cardBody} selectable>{ann.text}</Text>
+      {ann.attachments.length ? (
+        <View style={styles.attachWrap}>
+          {ann.attachments.map(att => (
+            <TouchableOpacity
+              key={att.id}
+              style={styles.attachChip}
+              activeOpacity={0.78}
+              onPress={() => setPreviewAttachment(att)}
+            >
+              <AttachmentIcon type={att.type} color={isDark ? '#60A5FA' : '#2563EB'} />
+              <Text style={styles.attachText} numberOfLines={1}>{att.title}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
+      {ann.url ? (
+        <TouchableOpacity style={styles.inlineLink} onPress={() => openUrl(ann.url)}>
+          <Text style={styles.inlineLinkText}>View in Classroom</Text>
+          <ExternalLink size={13} color={UI.blue} />
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
 
   const renderMaterialRow = (mat: MobileAttachment) => {
     const isPdf = mat.type === 'PDF';
@@ -526,7 +561,7 @@ export function ClassroomScreen() {
     return (
       <TouchableOpacity
         key={`${mat.courseId}-${mat.source}-${mat.id}-${mat.url}`}
-        style={styles.docCard}
+        style={styles.docRow}
         activeOpacity={0.8}
         onPress={() => setPreviewAttachment(mat)}
       >
@@ -537,7 +572,8 @@ export function ClassroomScreen() {
           <Text style={styles.docTitle} numberOfLines={2}>{mat.title}</Text>
           <View style={styles.docSubRow}>
             <Text style={styles.docSub} numberOfLines={1}>
-              {mat.courseName} · {mat.type}
+              {mat.postedLabel || mat.type}
+              {mat.subtitle ? ` · ${mat.subtitle}` : ''}
             </Text>
             {mat.source ? (
               <View style={[styles.srcBadge, mat.source === 'Submitted' && styles.srcBadgeDone]}>
@@ -570,6 +606,57 @@ export function ClassroomScreen() {
     );
   };
 
+  const renderCourseDocsGrouped = (course: MobileCourse, collapsible: boolean) => {
+    const sections = groupCourseDocsByTopic(course);
+    const total = sections.reduce((sum, s) => sum + s.items.length, 0);
+    const accent = colorFor(course.name);
+    const collapsed = collapsible && !!collapsedCourses[course.id];
+
+    return (
+      <View key={course.id} style={styles.subjectDocCard}>
+        <TouchableOpacity
+          style={styles.subjectDocHead}
+          activeOpacity={0.8}
+          disabled={!collapsible}
+          onPress={() => setCollapsedCourses(prev => ({ ...prev, [course.id]: !prev[course.id] }))}
+        >
+          <View style={[styles.subjectDot, { backgroundColor: accent }]} />
+          <View style={styles.subjectDocHeadText}>
+            <Text style={styles.subjectDocTitle} numberOfLines={2}>{course.name}</Text>
+            <Text style={styles.subjectDocMeta}>
+              {total} file{total === 1 ? '' : 's'} · {sections.length} section{sections.length === 1 ? '' : 's'}
+            </Text>
+          </View>
+          {collapsible ? (
+            collapsed ? <ChevronRight size={17} color="#64748B" /> : <ChevronDown size={17} color="#64748B" />
+          ) : null}
+        </TouchableOpacity>
+
+        {!collapsed ? (
+          sections.length ? (
+            <View style={styles.topicList}>
+              {sections.map(section => (
+                <View key={section.key} style={styles.topicSection}>
+                  <View style={styles.topicHeader}>
+                    <Text style={styles.topicTitle}>{section.title}</Text>
+                    <Text style={styles.topicCount}>{section.items.length}</Text>
+                  </View>
+                  <View style={styles.topicItems}>
+                    {section.items.map(renderMaterialRow)}
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.emptyTopicText}>
+              {course.detailsLoaded ? 'No documents uploaded for this subject yet.' : 'Tap this subject in Classes to load docs.'}
+            </Text>
+          )
+        ) : null}
+      </View>
+    );
+  };
+
   return (
     <>
       <ScrollView
@@ -587,7 +674,7 @@ export function ClassroomScreen() {
           <View style={styles.headerText}>
             <Text style={styles.title}>Classroom</Text>
             <Text style={styles.subtitle} numberOfLines={1}>
-              {connected && emailAddr ? emailAddr : 'Messages, tasks & study docs'}
+              {connected && emailAddr ? emailAddr : 'Subjects, tasks & topic-wise docs'}
             </Text>
           </View>
           {connected ? (
@@ -633,7 +720,7 @@ export function ClassroomScreen() {
             </View>
             <Text style={styles.emptyTitle}>Connect Google Classroom</Text>
             <Text style={styles.emptyBody}>
-              Auto-filters to your current semester subjects only — view teacher messages, assignment due dates, uploaded PDFs, and upload docs to Drive.
+              Auto-filters to your current semester subjects only — browse teacher streams, assignment due dates, Lab Exercises / Materials / Syllabus docs, and preview PDFs with no extra login.
             </Text>
             <TouchableOpacity
               style={[styles.primaryBtn, connecting && { opacity: 0.7 }]}
@@ -687,7 +774,7 @@ export function ClassroomScreen() {
               </View>
               <View style={styles.statBox}>
                 <Text style={styles.statNum}>{stats.messages}</Text>
-                <Text style={styles.statLbl}>Messages</Text>
+                <Text style={styles.statLbl}>Stream</Text>
               </View>
               <View style={styles.statBox}>
                 <Text style={styles.statNum}>{stats.docs}</Text>
@@ -698,7 +785,6 @@ export function ClassroomScreen() {
             <View style={styles.tabTray}>
               {([
                 { key: 'classes', label: 'Classes' },
-                { key: 'messages', label: 'Messages' },
                 { key: 'tasks', label: 'Tasks' },
                 { key: 'docs', label: 'Docs' },
               ] as const).map(item => {
@@ -784,7 +870,7 @@ export function ClassroomScreen() {
                         key={course.id}
                         style={styles.courseCard}
                         activeOpacity={0.82}
-                        onPress={() => handleOpenCourse(course)}
+                        onPress={() => handleOpenCourse(course, 'classwork')}
                       >
                         <View style={[styles.courseAccent, { backgroundColor: accent }]} />
                         <View style={styles.courseBody}>
@@ -847,21 +933,6 @@ export function ClassroomScreen() {
                   })}
                 </View>
               )
-            ) : tab === 'messages' ? (
-              !announcements.length ? (
-                <View style={styles.blankCard}>
-                  <Megaphone size={26} color="#94A3B8" />
-                  <Text style={styles.blankText}>
-                    {visibleIssues.length
-                      ? 'Could not load messages from Google Classroom. Check the banner above.'
-                      : loading || loadingMore
-                        ? 'Loading course messages…'
-                        : 'No messages in these courses yet.'}
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.stack}>{announcements.map(renderAnnouncementCard)}</View>
-              )
             ) : tab === 'tasks' ? (
               !assignments.length ? (
                 <View style={styles.blankCard}>
@@ -875,7 +946,7 @@ export function ClassroomScreen() {
                   </Text>
                 </View>
               ) : (
-                <View style={styles.stack}>{assignments.map(renderAssignmentCard)}</View>
+                <View style={styles.stack}>{assignments.map(item => renderAssignmentCard(item, true))}</View>
               )
             ) : (
               <View style={styles.stack}>
@@ -894,19 +965,50 @@ export function ClassroomScreen() {
                   </View>
                   <ChevronRight size={16} color="#94A3B8" />
                 </TouchableOpacity>
-                {!docs.length ? (
-                  <View style={styles.blankCard}>
-                    <Folder size={26} color="#94A3B8" />
-                    <Text style={styles.blankText}>
-                      {visibleIssues.length
-                        ? 'Could not load uploaded docs. Check the permission banner above.'
-                        : loading || loadingMore
-                          ? 'Loading documents…'
-                          : 'No study materials or attachments yet.'}
+
+                {needsTopicsScope ? (
+                  <TouchableOpacity
+                    style={styles.topicsHint}
+                    disabled={connecting}
+                    onPress={() => void handleEnableTopics()}
+                  >
+                    <Folder size={15} color="#2563EB" />
+                    <Text style={styles.topicsHintText}>
+                      Tap to enable exact Classroom sections (Lab Exercises, Materials, Syllabus)
                     </Text>
-                  </View>
-                ) : (
-                  docs.map(renderMaterialRow)
+                    <ChevronRight size={15} color="#2563EB" />
+                  </TouchableOpacity>
+                ) : null}
+
+                {visibleCourses.length > 1 ? (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipRow}>
+                    <TouchableOpacity
+                      style={[styles.filterChip, docsCourseFilter === 'all' && styles.filterChipActive]}
+                      onPress={() => setDocsCourseFilter('all')}
+                    >
+                      <Text style={[styles.filterChipText, docsCourseFilter === 'all' && styles.filterChipTextActive]}>
+                        All ({visibleCourses.length})
+                      </Text>
+                    </TouchableOpacity>
+                    {visibleCourses.map(c => {
+                      const active = docsCourseFilter === c.id;
+                      return (
+                        <TouchableOpacity
+                          key={c.id}
+                          style={[styles.filterChip, active && styles.filterChipActive]}
+                          onPress={() => setDocsCourseFilter(c.id)}
+                        >
+                          <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
+                            {shortCourseLabel(c.name)}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                ) : null}
+
+                {filteredDocsCourses.map(course =>
+                  renderCourseDocsGrouped(course, docsCourseFilter === 'all' && filteredDocsCourses.length > 1)
                 )}
               </View>
             )}
@@ -914,82 +1016,171 @@ export function ClassroomScreen() {
         )}
       </ScrollView>
 
-      <BottomSheet visible={!!selectedCourse} onClose={() => setSelectedCourseId(null)}>
-        {selectedCourse ? (
-          <ScrollView contentContainerStyle={styles.sheetBody} showsVerticalScrollIndicator={false}>
-            <Text style={styles.sheetTitle}>{selectedCourse.name}</Text>
-            {selectedCourse.section || selectedCourse.room ? (
-              <Text style={styles.sheetMeta}>
-                {[selectedCourse.section, selectedCourse.room].filter(Boolean).join(' · ')}
+      {/* Full-screen Subject Detail Modal so Classwork, Stream, and Docs scroll smoothly */}
+      <Modal
+        visible={!!selectedCourse}
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setSelectedCourseId(null)}
+      >
+        <View
+          style={[
+            styles.courseModalRoot,
+            { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 8) },
+          ]}
+        >
+          <View style={styles.courseModalBar}>
+            <TouchableOpacity
+              style={styles.modalIconBtn}
+              onPress={() => setSelectedCourseId(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Back to Classroom"
+            >
+              <ArrowLeft size={19} color={isDark ? '#F8FAFC' : '#0F172A'} />
+            </TouchableOpacity>
+            <View style={styles.courseModalTitleWrap}>
+              <Text style={styles.courseModalTitle} numberOfLines={1}>
+                {selectedCourse?.name || 'Course'}
               </Text>
-            ) : null}
-
-            {!selectedCourse.detailsLoaded ? (
-              <View style={styles.loadingCard}>
-                <ActivityIndicator color={UI.blue} />
-                <Text style={styles.loadingText}>Loading course posts…</Text>
-              </View>
-            ) : null}
-
-            {selectedCourse.syncIssues.length ? (
-              <View style={styles.warnBanner}>
-                <View style={styles.warnTop}>
-                  <AlertTriangle size={15} color="#B45309" />
-                  <Text style={styles.warnTitle}>Google Classroom API Error</Text>
-                </View>
-                <Text style={styles.warnText}>{summarizeIssues(selectedCourse.syncIssues)}</Text>
-                <TouchableOpacity
-                  style={styles.reconnectBtn}
-                  disabled={connecting}
-                  onPress={() => {
-                    setSelectedCourseId(null);
-                    void handleReconnect();
-                  }}
-                >
-                  <RotateCcw size={13} color="#FFFFFF" />
-                  <Text style={styles.reconnectBtnText}>Reconnect & Allow All Scopes</Text>
-                </TouchableOpacity>
-              </View>
-            ) : null}
-
-            {selectedCourse.assignments.length ? (
-              <>
-                <Text style={styles.sheetSection}>Assignments ({selectedCourse.assignments.length})</Text>
-                {selectedCourse.assignments.map(renderAssignmentCard)}
-              </>
-            ) : null}
-
-            {selectedCourse.announcements.length ? (
-              <>
-                <Text style={styles.sheetSection}>Messages ({selectedCourse.announcements.length})</Text>
-                {selectedCourse.announcements.map(renderAnnouncementCard)}
-              </>
-            ) : null}
-
-            {collectCourseDocs(selectedCourse).length ? (
-              <>
-                <Text style={styles.sheetSection}>All Docs ({collectCourseDocs(selectedCourse).length})</Text>
-                {collectCourseDocs(selectedCourse).map(renderMaterialRow)}
-              </>
-            ) : null}
-
-            {selectedCourse.detailsLoaded &&
-            !selectedCourse.syncIssues.length &&
-            !selectedCourse.assignments.length &&
-            !selectedCourse.announcements.length &&
-            !collectCourseDocs(selectedCourse).length ? (
-              <Text style={styles.blankText}>No posts in this course yet.</Text>
-            ) : null}
-
-            {selectedCourse.url ? (
-              <TouchableOpacity style={styles.primaryBtn} onPress={() => openUrl(selectedCourse.url)}>
-                <ExternalLink size={15} color="#FFFFFF" />
-                <Text style={styles.primaryBtnText}>Open Course in Classroom</Text>
+              {selectedCourse?.section || selectedCourse?.room ? (
+                <Text style={styles.courseModalMeta} numberOfLines={1}>
+                  {[selectedCourse.section, selectedCourse.room].filter(Boolean).join(' · ')}
+                </Text>
+              ) : null}
+            </View>
+            {selectedCourse?.url ? (
+              <TouchableOpacity
+                style={styles.modalIconBtn}
+                onPress={() => openUrl(selectedCourse.url)}
+                accessibilityRole="button"
+                accessibilityLabel="Open course in Google Classroom"
+              >
+                <ExternalLink size={17} color={isDark ? '#60A5FA' : '#2563EB'} />
               </TouchableOpacity>
             ) : null}
-          </ScrollView>
-        ) : null}
-      </BottomSheet>
+          </View>
+
+          {selectedCourse ? (
+            <>
+              <View style={styles.modalTabTray}>
+                {([
+                  { key: 'classwork', label: `Classwork (${selectedCourse.assignments.length + selectedCourse.materialPosts.length})` },
+                  { key: 'stream', label: `Stream (${selectedCourse.announcements.length})` },
+                  { key: 'docs', label: `Docs (${collectCourseDocs(selectedCourse).length})` },
+                ] as const).map(item => {
+                  const active = courseTab === item.key;
+                  return (
+                    <TouchableOpacity
+                      key={item.key}
+                      style={[styles.modalTabPill, active && styles.tabPillActive]}
+                      onPress={() => setCourseTab(item.key)}
+                    >
+                      <Text style={[styles.tabPillText, active && styles.tabPillTextActive]} numberOfLines={1}>
+                        {item.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <ScrollView
+                style={styles.courseModalScroll}
+                contentContainerStyle={styles.courseModalBody}
+                showsVerticalScrollIndicator
+              >
+                {!selectedCourse.detailsLoaded ? (
+                  <View style={styles.loadingCard}>
+                    <ActivityIndicator color={UI.blue} />
+                    <Text style={styles.loadingText}>Loading course posts…</Text>
+                  </View>
+                ) : null}
+
+                {selectedCourse.syncIssues.length ? (
+                  <View style={styles.warnBanner}>
+                    <View style={styles.warnTop}>
+                      <AlertTriangle size={15} color="#B45309" />
+                      <Text style={styles.warnTitle}>Google Classroom API Error</Text>
+                    </View>
+                    <Text style={styles.warnText}>{summarizeIssues(selectedCourse.syncIssues)}</Text>
+                    <TouchableOpacity
+                      style={styles.reconnectBtn}
+                      disabled={connecting}
+                      onPress={() => {
+                        setSelectedCourseId(null);
+                        void handleReconnect();
+                      }}
+                    >
+                      <RotateCcw size={13} color="#FFFFFF" />
+                      <Text style={styles.reconnectBtnText}>Reconnect & Allow All Scopes</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+
+                {courseTab === 'classwork' ? (
+                  groupCourseClassworkByTopic(selectedCourse).length ? (
+                    groupCourseClassworkByTopic(selectedCourse).map(section => (
+                      <View key={section.key} style={styles.topicSection}>
+                        <View style={styles.topicHeader}>
+                          <Text style={styles.topicTitle}>{section.title}</Text>
+                          <Text style={styles.topicCount}>{section.items.length}</Text>
+                        </View>
+                        <View style={styles.stack}>
+                          {section.items.map(entry =>
+                            entry.kind === 'assignment' ? (
+                              renderAssignmentCard(entry.assignment, false)
+                            ) : (
+                              <View key={entry.id} style={styles.card}>
+                                <View style={styles.cardTopRow}>
+                                  <View style={styles.materialTag}>
+                                    <Folder size={11} color="#059669" />
+                                    <Text style={styles.materialTagText}>Material</Text>
+                                  </View>
+                                  <Text style={styles.timeText}>{entry.material.postedLabel}</Text>
+                                </View>
+                                <Text style={styles.cardTitle}>{entry.material.title}</Text>
+                                {entry.material.description ? (
+                                  <Text style={styles.cardBody} numberOfLines={3}>{entry.material.description}</Text>
+                                ) : null}
+                                {entry.material.attachments.length ? (
+                                  <View style={styles.attachWrap}>
+                                    {entry.material.attachments.map(att => (
+                                      <TouchableOpacity
+                                        key={att.id}
+                                        style={styles.attachChip}
+                                        activeOpacity={0.78}
+                                        onPress={() => setPreviewAttachment(att)}
+                                      >
+                                        <AttachmentIcon type={att.type} color={isDark ? '#60A5FA' : '#2563EB'} />
+                                        <Text style={styles.attachText} numberOfLines={1}>{att.title}</Text>
+                                      </TouchableOpacity>
+                                    ))}
+                                  </View>
+                                ) : null}
+                              </View>
+                            )
+                          )}
+                        </View>
+                      </View>
+                    ))
+                  ) : (
+                    <Text style={styles.blankText}>No assignments or materials posted yet.</Text>
+                  )
+                ) : courseTab === 'stream' ? (
+                  selectedCourse.announcements.length ? (
+                    <View style={styles.stack}>
+                      {selectedCourse.announcements.map(renderAnnouncementCard)}
+                    </View>
+                  ) : (
+                    <Text style={styles.blankText}>No announcements in this course stream yet.</Text>
+                  )
+                ) : (
+                  renderCourseDocsGrouped(selectedCourse, false)
+                )}
+              </ScrollView>
+            </>
+          ) : null}
+        </View>
+      </Modal>
 
       <BottomSheet visible={!!uploadResult} onClose={() => setUploadResult(null)}>
         {uploadResult ? (
@@ -1055,9 +1246,9 @@ const styles = createStyles({
   statNum: { fontSize: 18, fontWeight: '800', color: '#0F172A' },
   statLbl: { fontSize: 10.5, fontWeight: '600', color: '#64748B' },
   tabTray: { flexDirection: 'row', backgroundColor: 'rgba(15,23,42,0.06)', borderRadius: 15, padding: 4, gap: 4 },
-  tabPill: { flex: 1, paddingVertical: 8, borderRadius: 11, alignItems: 'center' },
+  tabPill: { flex: 1, paddingVertical: 8.5, borderRadius: 11, alignItems: 'center' },
   tabPillActive: { backgroundColor: '#FFFFFF', shadowColor: '#0F172A', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
-  tabPillText: { fontSize: 11.5, fontWeight: '600', color: '#64748B' },
+  tabPillText: { fontSize: 12, fontWeight: '600', color: '#64748B' },
   tabPillTextActive: { color: '#0F172A', fontWeight: '700' },
   errorBanner: { padding: 12, borderRadius: 14, backgroundColor: '#FEE2E2', borderWidth: 1, borderColor: '#FECACA' },
   errorBannerText: { fontSize: 12, fontWeight: '600', color: '#DC2626', lineHeight: 17 },
@@ -1091,7 +1282,11 @@ const styles = createStyles({
   cardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   courseTag: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 8, maxWidth: '68%' },
   courseTagText: { fontSize: 10.5, fontWeight: '700' },
-  timeText: { fontSize: 11, color: '#94A3B8', fontWeight: '500' },
+  msgBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, backgroundColor: '#EFF6FF' },
+  msgBadgeText: { fontSize: 10.5, fontWeight: '700', color: '#2563EB' },
+  materialTag: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, backgroundColor: '#ECFDF5' },
+  materialTagText: { fontSize: 10.5, fontWeight: '700', color: '#059669' },
+  timeText: { fontSize: 11, color: '#64748B', fontWeight: '500' },
   statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   statusDone: { backgroundColor: '#DCFCE7' },
   statusOverdue: { backgroundColor: '#FEE2E2' },
@@ -1121,19 +1316,47 @@ const styles = createStyles({
   uploadBannerText: { flex: 1, minWidth: 0 },
   uploadBannerTitle: { fontSize: 13.5, fontWeight: '700', color: '#0F172A' },
   uploadBannerSub: { fontSize: 11, color: '#475569', marginTop: 1 },
-  docCard: { flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 13 },
+  topicsHint: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#EFF6FF', borderRadius: 13, borderWidth: 1, borderColor: '#DBEAFE', paddingHorizontal: 12, paddingVertical: 10 },
+  topicsHintText: { flex: 1, fontSize: 11.5, fontWeight: '600', color: '#1E40AF', lineHeight: 16 },
+  filterChipRow: { gap: 8, paddingVertical: 2 },
+  filterChip: { paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
+  filterChipActive: { backgroundColor: '#2563EB', borderColor: '#2563EB' },
+  filterChipText: { fontSize: 11.5, fontWeight: '600', color: '#475569' },
+  filterChipTextActive: { color: '#FFFFFF', fontWeight: '700' },
+  subjectDocCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' },
+  subjectDocHead: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 14, paddingVertical: 14, backgroundColor: '#F8FAFC' },
+  subjectDot: { width: 9, height: 34, borderRadius: 5 },
+  subjectDocHeadText: { flex: 1, minWidth: 0, gap: 2 },
+  subjectDocTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A', lineHeight: 19 },
+  subjectDocMeta: { fontSize: 11, color: '#64748B', fontWeight: '600' },
+  topicList: { padding: 12, gap: 14 },
+  topicSection: { gap: 8 },
+  topicHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  topicTitle: { fontSize: 13.5, fontWeight: '700', color: '#0F172A' },
+  topicCount: { fontSize: 11, fontWeight: '700', color: '#64748B', backgroundColor: '#F1F5F9', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
+  topicItems: { gap: 7 },
+  emptyTopicText: { fontSize: 12, color: '#64748B', padding: 14 },
+  docRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#F8FAFC', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 11 },
   docDownloadBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' },
-  docIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  docIcon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   docMeta: { flex: 1, minWidth: 0, gap: 2 },
-  docTitle: { fontSize: 13, fontWeight: '700', color: '#0F172A', lineHeight: 18 },
+  docTitle: { fontSize: 12.5, fontWeight: '700', color: '#0F172A', lineHeight: 17 },
   docSubRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  docSub: { fontSize: 11, color: '#64748B', fontWeight: '500', flex: 1 },
+  docSub: { fontSize: 10.5, color: '#64748B', fontWeight: '500', flex: 1 },
   srcBadge: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 5, backgroundColor: '#EFF6FF' },
   srcBadgeDone: { backgroundColor: '#DCFCE7' },
   srcBadgeText: { fontSize: 9.5, fontWeight: '700', color: '#2563EB' },
-  sheetBody: { padding: 20, gap: 12, maxHeight: 560 },
+  courseModalRoot: { flex: 1, backgroundColor: '#F8FAFC' },
+  courseModalBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  modalIconBtn: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  courseModalTitleWrap: { flex: 1, minWidth: 0 },
+  courseModalTitle: { fontSize: 14.5, fontWeight: '700', color: '#0F172A' },
+  courseModalMeta: { fontSize: 11, color: '#64748B', fontWeight: '500' },
+  modalTabTray: { flexDirection: 'row', margin: 12, backgroundColor: 'rgba(15,23,42,0.06)', borderRadius: 14, padding: 4, gap: 4 },
+  modalTabPill: { flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: 'center' },
+  courseModalScroll: { flex: 1 },
+  courseModalBody: { paddingHorizontal: 14, paddingBottom: 28, gap: 12 },
+  sheetBody: { padding: 20, gap: 12 },
   sheetTitle: { fontSize: 17, fontWeight: '700', color: '#0F172A', lineHeight: 23 },
-  sheetMeta: { fontSize: 12, color: '#64748B', fontWeight: '500', marginTop: -6 },
-  sheetSection: { fontSize: 12, fontWeight: '700', color: '#64748B', letterSpacing: 0.5, marginTop: 4 },
   uploadDoneIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
 });
