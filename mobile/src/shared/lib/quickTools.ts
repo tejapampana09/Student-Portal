@@ -73,3 +73,20 @@ export async function installLocalApk(filePath: string): Promise<'INSTALLING' | 
   }
   return (await mod.installLocalApk(filePath)) as 'INSTALLING' | 'NEEDS_PERMISSION';
 }
+
+export interface SavedDownloadResult {
+  uri: string;
+  location: string;
+  fileName: string;
+}
+
+export async function saveFileToDownloads(
+  sourceUri: string,
+  fileName: string,
+  mimeType: string
+): Promise<SavedDownloadResult | null> {
+  if (Platform.OS !== 'android') return null;
+  const mod = NativeModules.PortalTools;
+  if (!mod?.saveFileToDownloads) return null;
+  return (await mod.saveFileToDownloads(sourceUri, fileName, mimeType || 'application/octet-stream')) as SavedDownloadResult;
+}

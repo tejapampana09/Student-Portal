@@ -1,10 +1,13 @@
 import { type ComponentRef, useEffect, useMemo, useRef } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
+import { addNotificationResponseReceivedListener, getLastNotificationResponseAsync } from 'expo-notifications';
 import { usePathname, useRouter, type Href } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getHolidayForDate } from '@/features/calendar';
+import { checkClassroomUpdatesSilently } from '@/features/google';
+import { syncMessReminders } from '@/features/mess';
 import { session } from '@/portal/client';
 import { useRecord } from '@/records/records';
 import { isTab, TABS, type TabName } from '@/shared/config/tabs';
@@ -28,9 +31,11 @@ export function DashboardLayout() {
   const insets = useSafeAreaInsets();
   const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const { account } = useStore(session.state);
-  const { navigation, theme, biometricLock, shakeToCapture } = usePreferences();
+  const { navigation, theme, biometricLock, shakeToCapture, classroomAlerts, messAlerts } = usePreferences();
   const schedule = useRecord('schedule');
   const attendance = useRecord('attendance');
+  const subjectsRef = useRef(schedule.value?.subjects);
+  const attendanceRef = useRef(attendance.value);
   const isDark = theme === 'dark';
   const pageBg = isDark ? '#090D16' : UI.bg;
   const tabs = useMemo(
@@ -40,6 +45,11 @@ export function DashboardLayout() {
   );
   const page = usePathname().split('/').pop() ?? '';
   const active = isTab(page) ? page : null;
+
+  useEffect(() => {
+    subjectsRef.current = schedule.value?.subjects;
+    attendanceRef.current = attendance.value;
+  }, [schedule.value?.subjects, attendance.value]);
 
   useEffect(() => {
     if (active) setPreferences({ lastPage: active });
@@ -74,6 +84,60 @@ export function DashboardLayout() {
     const timer = setInterval(sync, 10 * 60_000);
     return () => clearInterval(timer);
   }, [schedule.value, attendance.value]);
+
+  // Quietly check Classroom updates on launch, every 20 min while active, and on app resume (15 min cooldown).
+  useEffect(() => {
+    if (!classroomAlerts) return;
+    const run = () => {
+      void checkClassroomUpdatesSilently({
+        subjects: subjectsRef.current,
+        attendance: attendanceRef.current,
+      });
+    };
+    const startTimer = setTimeout(run, 15_000);
+    const interval = setInterval(run, 20 * 60_000);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') run();
+    });
+    return () => {
+      clearTimeout(startTimer);
+      clearInterval(interval);
+      sub.remove();
+    };
+  }, [classroomAlerts]);
+
+  // Keep the 7-day rolling South Mess start-time notifications scheduled without prompting uninvited.
+  useEffect(() => {
+    if (!messAlerts) return;
+    const run = () => {
+      void syncMessReminders(false).catch(() => {});
+    };
+    const startTimer = setTimeout(run, 4_000);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') run();
+    });
+    return () => {
+      clearTimeout(startTimer);
+      sub.remove();
+    };
+  }, [messAlerts]);
+
+  // Route taps on Classroom and Mess local notifications straight to their screens.
+  useEffect(() => {
+    const openFromData = (data: Record<string, unknown> | undefined) => {
+      const route = data?.route;
+      if (route === '/classroom' || route === '/mess') {
+        router.navigate(route as Href);
+      }
+    };
+    void getLastNotificationResponseAsync()
+      .then(res => openFromData(res?.notification.request.content.data as Record<string, unknown> | undefined))
+      .catch(() => {});
+    const sub = addNotificationResponseReceivedListener(res => {
+      openFromData(res.notification.request.content.data as Record<string, unknown> | undefined);
+    });
+    return () => sub.remove();
+  }, [router]);
 
   const select = (name: TabName) => router.navigate(`/${name}` as Href);
 

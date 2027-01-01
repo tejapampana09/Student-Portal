@@ -20,6 +20,7 @@ import {
   downloadAndOpenDriveDocument,
   fetchDriveFileForPreview,
   getPreviewUrl,
+  saveLocalToDownloadsOrShare,
   shareLocalDocument,
   type DrivePreviewPayload,
 } from '../lib/drivePreview';
@@ -164,16 +165,29 @@ export function DocumentPreviewModal({ attachment, onClose }: DocumentPreviewMod
     Linking.openURL(attachment.url).catch(() => toast.error('Could not open document externally.'));
   };
 
-  const handleOpenNative = async () => {
+  const handleSaveToDownloads = async () => {
     if (!attachment || downloading) return;
     setDownloading(true);
     try {
       if (payload?.uri) {
-        await shareLocalDocument(payload.uri, payload.mimeType, payload.fileName);
+        const res = await saveLocalToDownloadsOrShare(payload.uri, payload.mimeType, payload.fileName);
+        if (res.savedDirectly) toast.success(`Saved to ${res.location}`);
       } else {
-        const { fileName } = await downloadAndOpenDriveDocument(attachment);
-        toast.success(`Opened ${fileName}`);
+        const res = await downloadAndOpenDriveDocument(attachment);
+        toast.success(res.savedDirectly ? `Saved to ${res.location}` : `Opened ${res.fileName}`);
       }
+    } catch (err) {
+      toast.error(describeGoogleError(err));
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const handleOpenNative = async () => {
+    if (!payload?.uri || downloading) return;
+    setDownloading(true);
+    try {
+      await shareLocalDocument(payload.uri, payload.mimeType, payload.fileName);
     } catch (err) {
       toast.error(describeGoogleError(err));
     } finally {
@@ -213,9 +227,9 @@ export function DocumentPreviewModal({ attachment, onClose }: DocumentPreviewMod
             <TouchableOpacity
               style={styles.iconBtnTint}
               disabled={downloading || loading}
-              onPress={() => void handleOpenNative()}
+              onPress={() => void handleSaveToDownloads()}
               accessibilityRole="button"
-              accessibilityLabel="Download and open in native app"
+              accessibilityLabel="Save to Downloads folder"
             >
               {downloading ? (
                 <ActivityIndicator size="small" color={UI.blue} />
@@ -276,11 +290,15 @@ export function DocumentPreviewModal({ attachment, onClose }: DocumentPreviewMod
                 <FileText size={34} color={UI.blue} />
                 <Text style={styles.centerTitle}>{payload.fileName}</Text>
                 <Text style={styles.centerSub}>
-                  {formatBytes(payload.sizeBytes) ? `${formatBytes(payload.sizeBytes)} · ` : ''}Downloaded and ready to open in your phone’s viewer (PPT / Word / Video).
+                  {formatBytes(payload.sizeBytes) ? `${formatBytes(payload.sizeBytes)} · ` : ''}Save directly to Downloads/Student Portal or open in your phone’s viewer (PPT / Word / Video).
                 </Text>
-                <TouchableOpacity style={styles.primaryBtn} disabled={downloading} onPress={() => void handleOpenNative()}>
+                <TouchableOpacity style={styles.primaryBtn} disabled={downloading} onPress={() => void handleSaveToDownloads()}>
                   <Download size={15} color="#FFFFFF" />
-                  <Text style={styles.primaryBtnText}>Open in Native Viewer</Text>
+                  <Text style={styles.primaryBtnText}>Save to Downloads</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.secondaryBtn} disabled={downloading} onPress={() => void handleOpenNative()}>
+                  <ExternalLink size={15} color={UI.blue} />
+                  <Text style={styles.secondaryBtnText}>Open in Native Viewer</Text>
                 </TouchableOpacity>
               </View>
             ) : null
@@ -319,4 +337,6 @@ const styles = createStyles({
   centerSub: { fontSize: 12.5, color: '#64748B', textAlign: 'center', lineHeight: 18 },
   primaryBtn: { marginTop: 6, height: 44, paddingHorizontal: 20, borderRadius: 13, backgroundColor: '#2563EB', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   primaryBtnText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
+  secondaryBtn: { height: 42, paddingHorizontal: 18, borderRadius: 13, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  secondaryBtnText: { fontSize: 12.5, fontWeight: '600', color: '#2563EB' },
 });

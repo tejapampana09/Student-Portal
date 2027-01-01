@@ -132,18 +132,22 @@ class CaptureTileService : TileService() {
 
 const MODULE_KT = `package ${PKG}
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.AlarmClock
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.facebook.react.bridge.Arguments
@@ -154,6 +158,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -409,6 +414,114 @@ class PortalToolsModule(private val reactContext: ReactApplicationContext) :
       promise.resolve(status)
     } catch (e: Throwable) {
       promise.reject("INSTALL_ERROR", e.message ?: "Could not launch Android installer.")
+    }
+  }
+
+  @ReactMethod
+  fun saveFileToDownloads(sourceUriOrPath: String, fileName: String, mimeType: String, promise: Promise) {
+    thread(start = true, name = "portal-file-saver") {
+      try {
+        val rawPath = if (sourceUriOrPath.startsWith("file://")) {
+          Uri.parse(sourceUriOrPath).path ?: sourceUriOrPath.removePrefix("file://")
+        } else {
+          sourceUriOrPath
+        }
+        val sourceFile = File(rawPath)
+        if (!sourceFile.exists() || sourceFile.length() <= 0L) {
+          promise.reject("MISSING_FILE", "Downloaded file could not be read.")
+          return@thread
+        }
+
+        val cleanedName = fileName
+          .replace(Regex("[\\\\r\\\\n/\\\\\\\\:*?\\"<>|]"), "_")
+          .trim()
+          .ifEmpty { "document" }
+        val safeMime = mimeType.ifBlank { "application/octet-stream" }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          val resolver = reactContext.contentResolver
+          val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, cleanedName)
+            put(MediaStore.Downloads.MIME_TYPE, safeMime)
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Student Portal")
+            put(MediaStore.Downloads.IS_PENDING, 1)
+          }
+          val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("Could not create entry in Downloads.")
+          try {
+            resolver.openOutputStream(uri)?.use { out ->
+              FileInputStream(sourceFile).use { input ->
+                input.copyTo(out)
+              }
+            } ?: throw IllegalStateException("Could not open Downloads stream.")
+            val doneValues = ContentValues().apply {
+              put(MediaStore.Downloads.IS_PENDING, 0)
+            }
+            resolver.update(uri, doneValues, null, null)
+          } catch (e: Throwable) {
+            try {
+              resolver.delete(uri, null, null)
+            } catch (_: Throwable) {
+            }
+            throw e
+          }
+
+          var actualName = cleanedName
+          try {
+            resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { cursor ->
+              if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(MediaStore.Downloads.DISPLAY_NAME)
+                if (idx >= 0) {
+                  val queried = cursor.getString(idx)
+                  if (!queried.isNullOrBlank()) actualName = queried
+                }
+              }
+            }
+          } catch (_: Throwable) {
+          }
+
+          val result = Arguments.createMap().apply {
+            putString("uri", uri.toString())
+            putString("fileName", actualName)
+            putString("location", "Downloads/Student Portal/" + actualName)
+          }
+          promise.resolve(result)
+        } else {
+          @Suppress("DEPRECATION")
+          val rootDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+          val targetDir = File(rootDir, "Student Portal").apply { mkdirs() }
+          var targetFile = File(targetDir, cleanedName)
+          if (targetFile.exists()) {
+            val dot = cleanedName.lastIndexOf('.')
+            val base = if (dot > 0) cleanedName.substring(0, dot) else cleanedName
+            val ext = if (dot > 0) cleanedName.substring(dot) else ""
+            var i = 1
+            while (targetFile.exists() && i < 100) {
+              targetFile = File(targetDir, base + " (" + i + ")" + ext)
+              i += 1
+            }
+          }
+          FileInputStream(sourceFile).use { input ->
+            FileOutputStream(targetFile).use { out ->
+              input.copyTo(out)
+            }
+          }
+          MediaScannerConnection.scanFile(
+            reactContext,
+            arrayOf(targetFile.absolutePath),
+            arrayOf(safeMime),
+            null
+          )
+          val result = Arguments.createMap().apply {
+            putString("uri", Uri.fromFile(targetFile).toString())
+            putString("fileName", targetFile.name)
+            putString("location", "Downloads/Student Portal/" + targetFile.name)
+          }
+          promise.resolve(result)
+        }
+      } catch (e: Throwable) {
+        promise.reject("SAVE_ERROR", e.message ?: "Could not save file to Downloads.")
+      }
     }
   }
 

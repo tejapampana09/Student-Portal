@@ -5,6 +5,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import { getPermissionsAsync, requestPermissionsAsync } from 'expo-notifications';
 import { AccountsDialog, PasswordDialog } from '@/features/account';
 import { getHolidayForDate } from '@/features/calendar';
+import { cancelMessReminders, syncMessReminders } from '@/features/mess';
 import { buildWidgetSnapshot } from '@/features/navigation';
 import { cancelClassReminders, getRemindersEnabled, saveRemindersEnabled, syncClassReminders } from '@/features/profile';
 import { planTomorrowAlarm } from '@/features/timetable';
@@ -21,7 +22,7 @@ import { useStore } from '@/shared/lib/store';
 import { Chips } from '@/shared/ui/Chips';
 import { Dialog } from '@/shared/ui/Dialog';
 import { Text } from '@/shared/ui/Text';
-import { AlarmClock, Bell, ChevronRight, Download, Fingerprint, LogOut, RefreshCw, ShieldAlert, Smartphone, Trash2, User } from '@/shared/ui/icons';
+import { AlarmClock, Bell, ChevronRight, Download, Fingerprint, GraduationCap, LogOut, RefreshCw, ShieldAlert, Smartphone, Trash2, User, Utensils } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 import { useChromePadding } from '@/shared/ui/theme';
 import { setPreferences, usePreferences, type StartPage } from '@/storage/preferences';
@@ -50,7 +51,7 @@ export function SettingsScreen() {
   const router = useRouter();
   const chrome = useChromePadding();
   const { account } = useStore(session.state);
-  const { startPage, attendanceAlerts, biometricLock, shakeToCapture, alarmLeadMinutes } = usePreferences();
+  const { startPage, attendanceAlerts, classroomAlerts, messAlerts, biometricLock, shakeToCapture, alarmLeadMinutes } = usePreferences();
   const { value: schedule } = useRecord('schedule');
   const { value: attendance } = useRecord('attendance');
   const alarmPlan = planTomorrowAlarm(schedule, alarmLeadMinutes);
@@ -62,6 +63,7 @@ export function SettingsScreen() {
   const [renewing, setRenewing] = useState(false);
   const [reminders, setReminders] = useState(() => getRemindersEnabled(account));
   const [togglingReminders, setTogglingReminders] = useState(false);
+  const [togglingMess, setTogglingMess] = useState(false);
   const [togglingBiometric, setTogglingBiometric] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [availableUpdate, setAvailableUpdate] = useState<RemoteAppUpdate | null>(null);
@@ -123,6 +125,50 @@ export function SettingsScreen() {
     } else {
       setPreferences({ attendanceAlerts: false });
       toast.info('Attendance change alerts turned off.');
+    }
+  };
+
+  const toggleClassroomAlerts = async (next: boolean) => {
+    if (next) {
+      const current = await getPermissionsAsync();
+      let granted = current.granted || current.status === 'granted';
+      if (!granted) {
+        const asked = await requestPermissionsAsync();
+        granted = asked.granted || asked.status === 'granted';
+      }
+      if (!granted) {
+        toast.error('Allow notifications in Android settings first.');
+        return;
+      }
+      setPreferences({ classroomAlerts: true });
+      toast.success('Classroom update alerts enabled.');
+    } else {
+      setPreferences({ classroomAlerts: false });
+      toast.info('Classroom update alerts turned off.');
+    }
+  };
+
+  const toggleMessAlerts = async (next: boolean) => {
+    if (togglingMess) return;
+    setTogglingMess(true);
+    try {
+      if (next) {
+        const count = await syncMessReminders(true, true);
+        setPreferences({ messAlerts: true });
+        toast.success(
+          count > 0
+            ? `Scheduled ${count} meal-start alerts for the next 7 days.`
+            : 'Mess meal alerts enabled.'
+        );
+      } else {
+        await cancelMessReminders();
+        setPreferences({ messAlerts: false });
+        toast.info('Mess meal alerts turned off.');
+      }
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : 'Could not update mess alerts.');
+    } finally {
+      setTogglingMess(false);
     }
   };
 
@@ -247,6 +293,35 @@ export function SettingsScreen() {
             trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
             thumbColor="#FFFFFF"
             accessibilityLabel="Attendance change alerts"
+          />
+        </View>
+        <View style={[styles.actionRow, styles.divider]}>
+          <GraduationCap size={18} color="#2563EB" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>Classroom update alerts</Text>
+            <Text style={styles.actionSub}>New posts, assignments & materials on sync</Text>
+          </View>
+          <Switch
+            value={classroomAlerts}
+            onValueChange={value => void toggleClassroomAlerts(value)}
+            trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="Classroom update alerts"
+          />
+        </View>
+        <View style={[styles.actionRow, styles.divider]}>
+          <Utensils size={18} color="#059669" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>Mess meal alerts</Text>
+            <Text style={styles.actionSub}>South Mess · Notify when each meal starts</Text>
+          </View>
+          <Switch
+            value={messAlerts}
+            onValueChange={value => void toggleMessAlerts(value)}
+            disabled={togglingMess}
+            trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="Mess meal alerts"
           />
         </View>
         <View style={[styles.actionRow, styles.divider]}>

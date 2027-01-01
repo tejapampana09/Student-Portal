@@ -24,11 +24,17 @@ jest.mock('expo-linking', () => ({
 }));
 jest.mock('@/features/intro/components/PortalIntro', () => ({ PortalIntro: () => null }));
 jest.mock('@/features/updates', () => ({ UpdatePromptHost: () => null }));
+jest.mock('@/features/google', () => ({ checkClassroomUpdatesSilently: jest.fn(async () => 0) }));
+jest.mock('@/features/mess', () => ({ syncMessReminders: jest.fn(async () => 0) }));
+jest.mock('expo-notifications', () => ({
+  addNotificationResponseReceivedListener: () => ({ remove() {} }),
+  getLastNotificationResponseAsync: async () => null,
+}));
 jest.mock('@/shared/ui/toast', () => ({ ToastHost: () => null }));
 jest.mock('@/shared/lib/analytics', () => ({ startAnalytics: jest.fn(), trackScreen: jest.fn() }));
 const mockPreferences = { startPage: 'last', lastPage: 'marks' };
 jest.mock('@/storage/preferences', () => ({
-  usePreferences: () => ({ theme: 'light', navigation: 'bottom', biometricLock: false, shakeToCapture: false }),
+  usePreferences: () => ({ theme: 'light', navigation: 'bottom', biometricLock: false, shakeToCapture: false, classroomAlerts: false, messAlerts: false }),
   getPreferences: () => mockPreferences,
   setPreferences: (update: Partial<typeof mockPreferences>) => Object.assign(mockPreferences, update),
 }));

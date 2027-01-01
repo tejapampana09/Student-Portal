@@ -1,14 +1,16 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { createStyles } from '@/shared/lib/scale';
 import { Text } from '@/shared/ui/Text';
 import { ChevronRight, Mail } from '@/shared/ui/icons';
 import { UI } from '@/shared/ui/theme';
-import { fetchGmailMessages, type MobileEmailItem } from '../lib/gmailApi';
-import { GMAIL_SCOPES, hasGoogleScopes } from '../lib/googleAuth';
+import { fetchGmailMessagesDelta, type MobileEmailItem } from '../lib/gmailApi';
+import { getConnectedGoogleProfile, GMAIL_SCOPES, hasGoogleScopes } from '../lib/googleAuth';
+import { loadGmailCache, saveGmailCache } from '../lib/googleCache';
 
 const AVATAR_PALETTE = ['#2563EB', '#7C3AED', '#059669', '#D97706', '#DC2626', '#0891B2'];
+const PREVIEW_SYNC_TTL_MS = 5 * 60 * 1000;
 
 function avatarColor(seed: string): string {
   let hash = 0;
@@ -27,7 +29,6 @@ export function GmailPreview() {
   const router = useRouter();
   const [connected, setConnected] = useState(false);
   const [emails, setEmails] = useState<MobileEmailItem[]>([]);
-  const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
     const ok = hasGoogleScopes(GMAIL_SCOPES);
@@ -36,14 +37,22 @@ export function GmailPreview() {
       setEmails([]);
       return;
     }
-    setLoading(true);
+    const email = getConnectedGoogleProfile()?.email ?? '';
+    const cached = loadGmailCache(email);
+    if (cached?.messages.length) {
+      setEmails(cached.messages.slice(0, 3));
+      if (Date.now() - cached.syncedAt < PREVIEW_SYNC_TTL_MS) {
+        return;
+      }
+    }
     try {
-      const items = await fetchGmailMessages('in:inbox', 4);
-      setEmails(items.slice(0, 3));
+      const { messages } = await fetchGmailMessagesDelta(cached?.messages ?? [], 'in:inbox', 30);
+      setEmails(messages.slice(0, 3));
+      if (email && messages.length) {
+        await saveGmailCache(email, messages, Date.now());
+      }
     } catch {
-      // Leave previous preview emails intact on transient failure.
-    } finally {
-      setLoading(false);
+      // Keep cached preview emails intact on transient failure.
     }
   }, []);
 
@@ -86,13 +95,8 @@ export function GmailPreview() {
         <Text style={styles.link}>View all</Text>
       </TouchableOpacity>
 
-      {loading && !emails.length ? (
-        <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color={UI.blue} />
-          <Text style={styles.caption}>Checking inbox…</Text>
-        </View>
-      ) : !emails.length ? (
-        <Text style={styles.caption}>No recent emails yet.</Text>
+      {!emails.length ? (
+        <Text style={styles.caption}>Open Student Mail to sync your inbox.</Text>
       ) : (
         emails.map((item, idx) => {
           const tint = avatarColor(item.from);
@@ -139,7 +143,6 @@ const styles = createStyles({
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
   headingText: { color: UI.ink, fontSize: 16, fontWeight: '700', letterSpacing: -0.4 },
   link: { fontWeight: '600', fontSize: 12, color: UI.blue },
-  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   connectRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 5, paddingVertical: 5 },
   connectIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: UI.bgSoft, alignItems: 'center', justifyContent: 'center' },
   connectTitle: { fontSize: 13.5, lineHeight: 20, color: UI.ink, fontWeight: '600', letterSpacing: -0.25 },

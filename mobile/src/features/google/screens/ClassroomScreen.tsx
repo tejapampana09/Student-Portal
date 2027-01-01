@@ -56,6 +56,7 @@ import {
   type MobileCourse,
   type UploadResult,
 } from '../lib/classroomApi';
+import { diffClassroomUpdates, notifyClassroomUpdates } from '../lib/classroomAlerts';
 import { filterCurrentSemesterCourses } from '../lib/classroomFilter';
 import { canNativeDownload, downloadAndOpenDriveDocument } from '../lib/drivePreview';
 import {
@@ -68,11 +69,18 @@ import {
   reconnectGoogleWithScopes,
   TOPICS_SCOPE,
 } from '../lib/googleAuth';
+import {
+  clearGoogleCaches,
+  formatSyncAge,
+  loadClassroomCache,
+  saveClassroomCache,
+} from '../lib/googleCache';
 
 type SectionTab = 'classes' | 'tasks' | 'docs';
 type CourseDetailTab = 'classwork' | 'stream' | 'docs';
 
 const COURSE_COLORS = ['#2563EB', '#7C3AED', '#059669', '#D97706', '#0891B2', '#DB2777'];
+const CLASSROOM_AUTO_SYNC_TTL_MS = 10 * 60 * 1000;
 
 function colorFor(seed: string): string {
   let hash = 0;
@@ -122,14 +130,18 @@ export function ClassroomScreen() {
   const schedule = useRecord('schedule');
   const attendance = useRecord('attendance');
 
-  const [emailAddr, setEmailAddr] = useState(() => getConnectedGoogleProfile()?.email ?? '');
+  const initialEmail = getConnectedGoogleProfile()?.email ?? '';
+  const initialCache = loadClassroomCache(initialEmail);
+
+  const [emailAddr, setEmailAddr] = useState(initialEmail);
   const [connected, setConnected] = useState(() => hasGoogleScopes(CLASSROOM_SCOPES));
   const [connecting, setConnecting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [allCourses, setAllCourses] = useState<MobileCourse[]>([]);
+  const [allCourses, setAllCourses] = useState<MobileCourse[]>(() => initialCache?.courses ?? []);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number>(() => initialCache?.syncedAt ?? 0);
   const [currentOnly, setCurrentOnly] = useState(true);
   const [tab, setTab] = useState<SectionTab>('classes');
   const [docsCourseFilter, setDocsCourseFilter] = useState<string>('all');
@@ -147,15 +159,23 @@ export function ClassroomScreen() {
     attendanceRef.current = attendance.value;
   }, [schedule.value?.subjects, attendance.value]);
 
-  const loadClassroom = useCallback(async (isRefresh = false, includeAll = false) => {
+  const loadClassroom = useCallback(async (isRefresh = false, includeAll = false, forceTopics = false) => {
+    const activeEmail = getConnectedGoogleProfile()?.email ?? '';
+    const cached = loadClassroomCache(activeEmail);
+    if (!isRefresh && !includeAll && cached?.courses.length && Date.now() - cached.syncedAt < CLASSROOM_AUTO_SYNC_TTL_MS) {
+      setAllCourses(cached.courses);
+      setLastSyncedAt(cached.syncedAt);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
       const list = await fetchClassroomCourseList();
+      const cachedById = new Map((cached?.courses ?? []).map(c => [c.id, c]));
       setAllCourses(prev => {
-        if (!prev.length || isRefresh) return list;
         const map = new Map(prev.map(c => [c.id, c]));
-        return list.map(c => map.get(c.id) ?? c);
+        return list.map(c => map.get(c.id) ?? cachedById.get(c.id) ?? c);
       });
 
       const { currentCourses: priority } = filterCurrentSemesterCourses(
@@ -164,32 +184,59 @@ export function ClassroomScreen() {
         attendanceRef.current
       );
       const prioritySet = new Set(priority.map(c => c.id));
-      const firstBatch = priority.length ? priority : list.slice(0, 6);
-      const firstDetailed = await fetchClassroomDetailsForCourses(firstBatch, 2);
+      const firstBatch = (priority.length ? priority : list.slice(0, 6)).map(c => {
+        const prev = cachedById.get(c.id);
+        return prev && prev.topics.length && !forceTopics ? { ...c, topics: prev.topics } : c;
+      });
+      const firstDetailed = await fetchClassroomDetailsForCourses(firstBatch, 2, forceTopics);
       const detailedMap = new Map(firstDetailed.map(c => [c.id, c]));
 
+      let mergedCourses = list.map(c => detailedMap.get(c.id) ?? cachedById.get(c.id) ?? c);
       setAllCourses(prev => {
-        const base = prev.length ? prev : list;
-        return base.map(c => detailedMap.get(c.id) ?? c);
+        const prevMap = new Map(prev.map(c => [c.id, c]));
+        mergedCourses = list.map(c => detailedMap.get(c.id) ?? prevMap.get(c.id) ?? cachedById.get(c.id) ?? c);
+        return mergedCourses;
       });
 
+      const hadBaseline = !!cached && cached.seenIds.length > 0;
+      const { alerts, nextSeenIds } = diffClassroomUpdates(hadBaseline, firstDetailed, cached?.seenIds ?? []);
+      const syncedAt = Date.now();
+      setLastSyncedAt(syncedAt);
+      let latestSeenIds = nextSeenIds;
+
       if (includeAll) {
-        const remaining = list.filter(c => !prioritySet.has(c.id) && !detailedMap.has(c.id));
+        const remaining = list
+          .filter(c => !prioritySet.has(c.id) && !detailedMap.has(c.id))
+          .map(c => {
+            const prev = cachedById.get(c.id);
+            return prev && prev.topics.length && !forceTopics ? { ...c, topics: prev.topics } : c;
+          });
         if (remaining.length) {
           setLoadingMore(true);
           try {
-            const restDetailed = await fetchClassroomDetailsForCourses(remaining, 2);
+            const restDetailed = await fetchClassroomDetailsForCourses(remaining, 2, forceTopics);
             const restMap = new Map(restDetailed.map(c => [c.id, c]));
+            mergedCourses = mergedCourses.map(c => restMap.get(c.id) ?? c);
             setAllCourses(prev => prev.map(c => restMap.get(c.id) ?? c));
+            // Seed IDs for non-priority courses silently without firing false alerts on first load.
+            latestSeenIds = diffClassroomUpdates(false, restDetailed, latestSeenIds).nextSeenIds;
           } finally {
             setLoadingMore(false);
           }
         }
       }
 
+      if (activeEmail) {
+        await saveClassroomCache(activeEmail, mergedCourses, latestSeenIds, syncedAt);
+      }
+      if (alerts.length) {
+        void notifyClassroomUpdates(alerts);
+      }
+
       const failedCount = firstDetailed.reduce((acc, c) => acc + c.syncIssues.length, 0);
       if (isRefresh) {
         if (failedCount > 0) toast.error('Some Classroom feeds could not load — check banner.');
+        else if (alerts.length > 0) toast.success(`${alerts.length} new Classroom update${alerts.length === 1 ? '' : 's'}!`);
         else toast.success(`Synced ${firstDetailed.length} Classroom course${firstDetailed.length === 1 ? '' : 's'}`);
       }
     } catch (err) {
@@ -209,6 +256,18 @@ export function ClassroomScreen() {
       const fetched = await fetchClassroomDetailsForCourses(unloaded, 2);
       const map = new Map(fetched.map(c => [c.id, c]));
       setAllCourses(prev => prev.map(c => map.get(c.id) ?? c));
+      const activeEmail = getConnectedGoogleProfile()?.email ?? '';
+      if (activeEmail) {
+        const cached = loadClassroomCache(activeEmail);
+        const baseCourses = cached?.courses.length ? cached.courses : targets;
+        const baseIds = new Set(baseCourses.map(c => c.id));
+        const merged = [
+          ...baseCourses.map(c => map.get(c.id) ?? c),
+          ...fetched.filter(c => !baseIds.has(c.id)),
+        ];
+        const updatedSeen = diffClassroomUpdates(false, fetched, cached?.seenIds ?? []).nextSeenIds;
+        await saveClassroomCache(activeEmail, merged, updatedSeen, cached?.syncedAt || Date.now());
+      }
     } catch (err) {
       toast.error(describeGoogleError(err));
     } finally {
@@ -305,6 +364,11 @@ export function ClassroomScreen() {
       const profile = await connectGoogleWithScopes([...CLASSROOM_SCOPES, TOPICS_SCOPE]);
       if (!profile) return;
       setEmailAddr(profile.email);
+      const cached = loadClassroomCache(profile.email);
+      if (cached) {
+        setAllCourses(cached.courses);
+        setLastSyncedAt(cached.syncedAt);
+      }
       setConnected(true);
       toast.success(`Classroom connected (${profile.email})`);
     } catch (err) {
@@ -325,7 +389,7 @@ export function ClassroomScreen() {
       setEmailAddr(profile.email);
       setConnected(true);
       toast.success('Permissions refreshed!');
-      void loadClassroom(true, !currentOnly);
+      void loadClassroom(true, !currentOnly, true);
     } catch (err) {
       const msg = describeGoogleError(err);
       setError(msg);
@@ -341,7 +405,7 @@ export function ClassroomScreen() {
       const profile = await connectGoogleWithScopes([TOPICS_SCOPE]);
       if (!profile) return;
       toast.success('Exact Classroom sections enabled!');
-      void loadClassroom(true, !currentOnly);
+      void loadClassroom(true, !currentOnly, true);
     } catch (err) {
       toast.error(describeGoogleError(err));
     } finally {
@@ -351,10 +415,12 @@ export function ClassroomScreen() {
 
   const handleDisconnect = async () => {
     try {
+      if (emailAddr) clearGoogleCaches(emailAddr);
       await disconnectGoogleAccount();
       setConnected(false);
       setEmailAddr('');
       setAllCourses([]);
+      setLastSyncedAt(0);
       setSelectedCourseId(null);
       toast.info('Google Classroom disconnected.');
     } catch (err) {
@@ -399,8 +465,8 @@ export function ClassroomScreen() {
     if (downloadingDoc) return;
     setDownloadingDoc(mat.id);
     try {
-      const { fileName } = await downloadAndOpenDriveDocument(mat);
-      toast.success(`Opened ${fileName}`);
+      const { fileName, location, savedDirectly } = await downloadAndOpenDriveDocument(mat);
+      toast.success(savedDirectly ? `Saved to ${location}` : `Opened ${fileName}`);
     } catch (err) {
       toast.error(describeGoogleError(err));
     } finally {
@@ -664,7 +730,7 @@ export function ClassroomScreen() {
         refreshControl={
           <RefreshControl
             refreshing={loading && allCourses.length > 0}
-            onRefresh={() => void loadClassroom(true, !currentOnly)}
+            onRefresh={() => void loadClassroom(true, !currentOnly, true)}
             colors={[UI.blue]}
             progressViewOffset={chrome.paddingTop - 10}
           />
@@ -674,7 +740,9 @@ export function ClassroomScreen() {
           <View style={styles.headerText}>
             <Text style={styles.title}>Classroom</Text>
             <Text style={styles.subtitle} numberOfLines={1}>
-              {connected && emailAddr ? emailAddr : 'Subjects, tasks & topic-wise docs'}
+              {connected && emailAddr
+                ? `${emailAddr}${lastSyncedAt ? ` · Synced ${formatSyncAge(lastSyncedAt)}` : ''}`
+                : 'Subjects, tasks & topic-wise docs'}
             </Text>
           </View>
           {connected ? (
@@ -694,7 +762,7 @@ export function ClassroomScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.iconBtn}
-                onPress={() => void loadClassroom(true, !currentOnly)}
+                onPress={() => void loadClassroom(true, !currentOnly, false)}
                 disabled={loading}
                 accessibilityRole="button"
                 accessibilityLabel="Sync Classroom"

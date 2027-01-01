@@ -431,17 +431,20 @@ export async function fetchClassroomCourseList(): Promise<MobileCourse[]> {
     }));
 }
 
-async function fetchSingleCourseDetails(base: MobileCourse): Promise<MobileCourse> {
+async function fetchSingleCourseDetails(base: MobileCourse, forceTopics = false): Promise<MobileCourse> {
   const courseId = base.id;
   const courseName = base.name;
   const syncIssues: ClassroomSyncIssue[] = [];
+  const reuseTopics = !forceTopics && base.topics.length > 0;
 
   const [topicsRes, annRes, cwRes, matRes, subRes] = await Promise.allSettled([
-    fetchPaged<{ topicId?: string; name?: string; updateTime?: string }>(
-      `https://classroom.googleapis.com/v1/courses/${courseId}/topics?pageSize=100`,
-      'topic',
-      2
-    ),
+    reuseTopics
+      ? Promise.resolve(base.topics)
+      : fetchPaged<{ topicId?: string; name?: string; updateTime?: string }>(
+          `https://classroom.googleapis.com/v1/courses/${courseId}/topics?pageSize=100`,
+          'topic',
+          2
+        ),
     fetchPaged<{ id?: string; text?: string; alternateLink?: string; creationTime?: string; materials?: RawMaterial[] }>(
       `https://classroom.googleapis.com/v1/courses/${courseId}/announcements?pageSize=30`,
       'announcements',
@@ -636,12 +639,13 @@ async function fetchSingleCourseDetails(base: MobileCourse): Promise<MobileCours
 
 export async function fetchClassroomDetailsForCourses(
   courses: MobileCourse[],
-  concurrency = 2
+  concurrency = 2,
+  forceTopics = false
 ): Promise<MobileCourse[]> {
   const results: MobileCourse[] = [];
   for (let i = 0; i < courses.length; i += concurrency) {
     const batch = courses.slice(i, i + concurrency);
-    const settled = await Promise.all(batch.map(fetchSingleCourseDetails));
+    const settled = await Promise.all(batch.map(course => fetchSingleCourseDetails(course, forceTopics)));
     results.push(...settled);
     if (i + concurrency < courses.length) {
       await new Promise(resolve => setTimeout(resolve, 120));

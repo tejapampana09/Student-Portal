@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { WebView } from 'react-native-webview';
+import { saveFileToDownloads } from '@/shared/lib/quickTools';
 import { createStyles } from '@/shared/lib/scale';
 import { Text, TextInput } from '@/shared/ui/Text';
 import {
@@ -36,6 +37,7 @@ import {
   fetchAttachmentBase64,
   fetchGmailMessageDetail,
   fetchGmailMessages,
+  fetchGmailMessagesDelta,
   formatFileSize,
   type MobileEmailAttachment,
   type MobileEmailDetail,
@@ -49,11 +51,20 @@ import {
   GMAIL_SCOPES,
   hasGoogleScopes,
 } from '../lib/googleAuth';
+import {
+  clearGoogleCaches,
+  formatSyncAge,
+  loadGmailBodyCache,
+  loadGmailCache,
+  saveGmailBodyCache,
+  saveGmailCache,
+} from '../lib/googleCache';
 
 type MailFilter = 'all' | 'important' | 'unread';
 
 const AVATAR_PALETTE = ['#2563EB', '#7C3AED', '#059669', '#D97706', '#DC2626', '#0891B2'];
 const EMAIL_BASE_URL = 'https://mail.google.com/';
+const MAIL_AUTO_SYNC_TTL_MS = 5 * 60 * 1000;
 
 function avatarColor(seed: string): string {
   let hash = 0;
@@ -88,12 +99,16 @@ export function GmailScreen() {
   const { theme } = usePreferences();
   const isDark = theme === 'dark';
 
-  const [emailAddr, setEmailAddr] = useState(() => getConnectedGoogleProfile()?.email ?? '');
+  const initialEmail = getConnectedGoogleProfile()?.email ?? '';
+  const initialCache = loadGmailCache(initialEmail);
+
+  const [emailAddr, setEmailAddr] = useState(initialEmail);
   const [connected, setConnected] = useState(() => hasGoogleScopes(GMAIL_SCOPES));
   const [connecting, setConnecting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [messages, setMessages] = useState<MobileEmailItem[]>([]);
+  const [messages, setMessages] = useState<MobileEmailItem[]>(() => initialCache?.messages ?? []);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number>(() => initialCache?.syncedAt ?? 0);
   const [filter, setFilter] = useState<MailFilter>('all');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<MobileEmailItem | null>(null);
@@ -101,17 +116,44 @@ export function GmailScreen() {
   const [detail, setDetail] = useState<MobileEmailDetail | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
-  const loadInbox = useCallback(async (isRefresh = false) => {
+  const loadInbox = useCallback(async (forceFull = false, isUserRefresh = false) => {
+    const activeEmail = getConnectedGoogleProfile()?.email ?? '';
+    const cached = loadGmailCache(activeEmail);
+    if (!forceFull && !isUserRefresh && cached?.messages.length && Date.now() - cached.syncedAt < MAIL_AUTO_SYNC_TTL_MS) {
+      setMessages(cached.messages);
+      setLastSyncedAt(cached.syncedAt);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
-      const items = await fetchGmailMessages('in:inbox', 25);
-      setMessages(items);
-      if (isRefresh) toast.success(`Synced ${items.length} emails`);
+      let nextItems: MobileEmailItem[];
+      let addedCount = 0;
+      if (!forceFull && cached?.messages.length) {
+        const delta = await fetchGmailMessagesDelta(cached.messages, 'in:inbox', 30);
+        nextItems = delta.messages;
+        addedCount = delta.addedCount;
+      } else {
+        nextItems = await fetchGmailMessages('in:inbox', 30);
+      }
+      const now = Date.now();
+      setMessages(nextItems);
+      setLastSyncedAt(now);
+      if (activeEmail) {
+        await saveGmailCache(activeEmail, nextItems, now);
+      }
+      if (isUserRefresh) {
+        toast.success(
+          !forceFull && cached?.messages.length
+            ? addedCount > 0 ? `${addedCount} new email${addedCount === 1 ? '' : 's'} synced` : 'Inbox is up to date'
+            : `Synced ${nextItems.length} emails`
+        );
+      }
     } catch (err) {
       const msg = describeGoogleError(err);
       setError(msg);
-      if (isRefresh) toast.error(msg);
+      if (isUserRefresh) toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -120,7 +162,7 @@ export function GmailScreen() {
   useEffect(() => {
     if (!connected) return;
     const id = setTimeout(() => {
-      void loadInbox(false);
+      void loadInbox(false, false);
     }, 0);
     return () => clearTimeout(id);
   }, [connected, loadInbox]);
@@ -132,6 +174,11 @@ export function GmailScreen() {
       const profile = await connectGoogleWithScopes(GMAIL_SCOPES);
       if (!profile) return;
       setEmailAddr(profile.email);
+      const cached = loadGmailCache(profile.email);
+      if (cached) {
+        setMessages(cached.messages);
+        setLastSyncedAt(cached.syncedAt);
+      }
       setConnected(true);
       toast.success(`Connected ${profile.email}`);
     } catch (err) {
@@ -145,10 +192,12 @@ export function GmailScreen() {
 
   const handleDisconnect = async () => {
     try {
+      if (emailAddr) clearGoogleCaches(emailAddr);
       await disconnectGoogleAccount();
       setConnected(false);
       setEmailAddr('');
       setMessages([]);
+      setLastSyncedAt(0);
       setSelected(null);
       setDetail(null);
       toast.info('Google account disconnected.');
@@ -159,11 +208,21 @@ export function GmailScreen() {
 
   const openEmail = async (item: MobileEmailItem) => {
     setSelected(item);
+    const activeEmail = emailAddr || getConnectedGoogleProfile()?.email || '';
+    const cachedBody = loadGmailBodyCache(activeEmail, item.id);
+    if (cachedBody) {
+      setDetail(cachedBody);
+      setDetailLoading(false);
+      return;
+    }
     setDetail(null);
     setDetailLoading(true);
     try {
       const full = await fetchGmailMessageDetail(item.id);
       setDetail(full);
+      if (activeEmail) {
+        await saveGmailBodyCache(activeEmail, item.id, full);
+      }
     } catch {
       setDetail({
         html: '',
@@ -185,6 +244,11 @@ export function GmailScreen() {
       dir.create({ intermediates: true, idempotent: true });
       const file = new File(dir, safeFileName(att.filename));
       await file.write(base64ToBytes(b64));
+      const saved = await saveFileToDownloads(file.uri, att.filename, att.mimeType || 'application/octet-stream');
+      if (saved) {
+        toast.success(`Saved to ${saved.location}`);
+        return;
+      }
       const canShare = await Sharing.isAvailableAsync();
       if (!canShare) {
         toast.info(`Saved ${att.filename} to cache`);
@@ -253,7 +317,7 @@ export function GmailScreen() {
         refreshControl={
           <RefreshControl
             refreshing={loading && messages.length > 0}
-            onRefresh={() => void loadInbox(true)}
+            onRefresh={() => void loadInbox(true, true)}
             colors={[UI.blue]}
             progressViewOffset={chrome.paddingTop - 10}
           />
@@ -263,14 +327,16 @@ export function GmailScreen() {
           <View style={styles.headerText}>
             <Text style={styles.title}>Student Mail</Text>
             <Text style={styles.subtitle} numberOfLines={1}>
-              {connected && emailAddr ? emailAddr : 'Circulars, exams & placement alerts'}
+              {connected && emailAddr
+                ? `${emailAddr}${lastSyncedAt ? ` · Synced ${formatSyncAge(lastSyncedAt)}` : ''}`
+                : 'Circulars, exams & placement alerts'}
             </Text>
           </View>
           {connected ? (
             <View style={styles.headerActions}>
               <TouchableOpacity
                 style={styles.iconBtn}
-                onPress={() => void loadInbox(true)}
+                onPress={() => void loadInbox(false, true)}
                 disabled={loading}
                 accessibilityRole="button"
                 accessibilityLabel="Sync mail"

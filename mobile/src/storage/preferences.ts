@@ -16,6 +16,8 @@ export interface Preferences {
   navigationChosen: boolean;
   theme: AppTheme;
   attendanceAlerts: boolean;
+  classroomAlerts: boolean;
+  messAlerts: boolean;
   biometricLock: boolean;
   shakeToCapture: boolean;
   alarmLeadMinutes: number;
@@ -29,6 +31,8 @@ const defaults: Preferences = {
   navigationChosen: false,
   theme: 'light',
   attendanceAlerts: true,
+  classroomAlerts: true,
+  messAlerts: true,
   biometricLock: false,
   shakeToCapture: true,
   alarmLeadMinutes: 75,

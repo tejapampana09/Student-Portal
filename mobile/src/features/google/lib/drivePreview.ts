@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { saveFileToDownloads } from '@/shared/lib/quickTools';
 import type { MobileAttachment } from './classroomApi';
 import {
   connectGoogleWithScopes,
@@ -208,8 +209,23 @@ export async function shareLocalDocument(uri: string, mimeType: string, fileName
   await Sharing.shareAsync(uri, { mimeType, dialogTitle: fileName });
 }
 
-export async function downloadAndOpenDriveDocument(attachment: MobileAttachment): Promise<{ fileName: string; uri: string }> {
-  const { fileName, mimeType, uri } = await fetchAuthenticatedDriveBytes(attachment);
+export async function saveLocalToDownloadsOrShare(
+  uri: string,
+  mimeType: string,
+  fileName: string
+): Promise<{ fileName: string; location: string; savedDirectly: boolean }> {
+  const saved = await saveFileToDownloads(uri, fileName, mimeType);
+  if (saved) {
+    return { fileName: saved.fileName, location: saved.location, savedDirectly: true };
+  }
   await shareLocalDocument(uri, mimeType, fileName);
-  return { fileName, uri };
+  return { fileName, location: 'Shared', savedDirectly: false };
+}
+
+export async function downloadAndOpenDriveDocument(
+  attachment: MobileAttachment
+): Promise<{ fileName: string; uri: string; location: string; savedDirectly: boolean }> {
+  const { fileName, mimeType, uri } = await fetchAuthenticatedDriveBytes(attachment);
+  const res = await saveLocalToDownloadsOrShare(uri, mimeType, fileName);
+  return { fileName: res.fileName, uri, location: res.location, savedDirectly: res.savedDirectly };
 }

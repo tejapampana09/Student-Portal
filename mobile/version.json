@@ -1,12 +1,13 @@
 {
-  "versionCode": 35,
+  "versionCode": 36,
   "versionName": "1.1.1",
   "apkUrl": "https://raw.githubusercontent.com/tejapampana09/Srmapi-Student-UI/main/Srmapi-Student-UI.apk",
-  "sha256": "77d6686eb902e8aafabe522c429c9dcb36e4197c357da6383024840b2d9596d7",
-  "publishedAt": "2027-01-02T02:49:00+05:30",
+  "sha256": "ae7231ecaff8f200648f32e312490fd09d9d69bf23a7292eb86e0afda53e7fef",
+  "publishedAt": "2027-01-02T03:04:00+05:30",
   "changelog": [
-    "Fixed Google session expiring on every restart or after new scopes",
-    "Uses Android Play Services persistent getTokens() directly (no forced silentSignIn blocker)",
-    "Keeps GoogleSignin.configure() clean so future scope additions never log you out"
+    "Instant disk caching + incremental delta sync for Gmail and Classroom (shows 'Synced Xm ago')",
+    "Classroom update notification alerts for new posts, assignments & materials",
+    "South Mess meal-start notifications with today's dishes (Settings toggle)",
+    "Direct download straight into Downloads/Student Portal in File Explorer (no Share sheet)"
   ]
 }

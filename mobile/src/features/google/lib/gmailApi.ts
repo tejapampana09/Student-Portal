@@ -395,6 +395,74 @@ export async function fetchGmailMessages(query = 'in:inbox', maxResults = 25): P
   return results.sort((a, b) => b.timestamp - a.timestamp);
 }
 
+export async function fetchGmailMessagesDelta(
+  existing: MobileEmailItem[],
+  query = 'in:inbox',
+  maxResults = 30
+): Promise<{ messages: MobileEmailItem[]; addedCount: number }> {
+  const encodedQ = encodeURIComponent(query);
+  const list = await googleFetchJson<GmailListResponse>(
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${maxResults}&q=${encodedQ}`
+  );
+  const ids = (list.messages ?? []).map(m => m.id).filter((id): id is string => !!id);
+  if (!ids.length) return { messages: existing, addedCount: 0 };
+
+  const cachedById = new Map(existing.map(m => [m.id, m]));
+  const missingIds = ids.filter(id => !cachedById.has(id));
+  const fetched: MobileEmailItem[] = [];
+
+  const batchSize = 5;
+  for (let i = 0; i < missingIds.length; i += batchSize) {
+    const batch = missingIds.slice(i, i + batchSize);
+    const details = await Promise.allSettled(
+      batch.map(id =>
+        googleFetchJson<GmailMessageResponse>(
+          `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date`
+        )
+      )
+    );
+    for (const item of details) {
+      if (item.status !== 'fulfilled') continue;
+      const msg = item.value;
+      const msgId = msg.id;
+      if (!msgId) continue;
+      const headers = msg.payload?.headers ?? [];
+      const subject = getHeader(headers, 'Subject') || '(No Subject)';
+      const parsedFrom = parseFrom(getHeader(headers, 'From') || 'Unknown');
+      const { date, timestamp } = formatDate(getHeader(headers, 'Date'), msg.internalDate);
+      const hay = `${subject} ${parsedFrom.name} ${parsedFrom.email}`.toLowerCase();
+      const isImportant =
+        hay.includes('srmap') ||
+        hay.includes('cdc') ||
+        hay.includes('exam') ||
+        hay.includes('placement') ||
+        hay.includes('hall ticket') ||
+        hay.includes('urgent') ||
+        hay.includes('otp');
+      fetched.push({
+        id: msgId,
+        threadId: msg.threadId || msgId,
+        from: parsedFrom.name,
+        fromEmail: parsedFrom.email,
+        subject,
+        snippet: (msg.snippet ?? '').replace(/\s+/g, ' ').trim(),
+        date,
+        timestamp,
+        unread: (msg.labelIds ?? []).includes('UNREAD'),
+        isImportant,
+      });
+    }
+  }
+
+  for (const item of fetched) cachedById.set(item.id, item);
+  const merged = ids
+    .map(id => cachedById.get(id))
+    .filter((item): item is MobileEmailItem => !!item)
+    .sort((a, b) => b.timestamp - a.timestamp);
+
+  return { messages: merged, addedCount: fetched.length };
+}
+
 export async function fetchAttachmentBase64(messageId: string, attachment: MobileEmailAttachment): Promise<string> {
   if (attachment.inlineData) return attachment.inlineData;
   if (!attachment.attachmentId) throw new Error('Attachment data is unavailable.');
