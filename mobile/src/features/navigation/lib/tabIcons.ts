@@ -1,5 +1,5 @@
 import type { TabName } from '@/shared/config/tabs';
-import { Archive, BookOpen, Calculator, CalendarCheck, CalendarDays, CalendarRange, ChartColumn, ClipboardList, Clock, Fingerprint, GraduationCap, History, Home, Info, MessageSquareText, Settings, User, Utensils, type LucideIcon } from '@/shared/ui/icons';
+import { Archive, BookOpen, Calculator, CalendarCheck, CalendarDays, CalendarRange, ChartColumn, ClipboardList, Clock, Fingerprint, Folder, GraduationCap, History, Home, Info, Mail, MessageSquareText, Settings, User, Utensils, type LucideIcon } from '@/shared/ui/icons';
 
 export const TAB_ICONS: Record<TabName, LucideIcon> = {
   'home': Home,
@@ -16,6 +16,8 @@ export const TAB_ICONS: Record<TabName, LucideIcon> = {
   'feedback': MessageSquareText,
   'mess': Utensils,
   'calendar': CalendarRange,
+  'classroom': Folder,
+  'gmail': Mail,
   'profile': User,
   'settings': Settings,
   'about': Info,

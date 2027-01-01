@@ -10,6 +10,8 @@ import {
   Award,
   Calendar,
   ChevronRight,
+  Folder,
+  Mail,
   MessageSquareText,
   MoreHorizontal,
   Settings,
@@ -33,6 +35,8 @@ const EXAM_TABS = new Set<TabName>(['marks', 'past-internals', 'semester-results
 
 const MENU_ITEMS: { name: TabName; label: string; Icon: typeof Award; isExams?: boolean }[] = [
   { name: 'timetable', label: 'Timetable', Icon: Calendar },
+  { name: 'classroom', label: 'Google Classroom', Icon: Folder },
+  { name: 'gmail', label: 'Student Mail', Icon: Mail },
   { name: 'mess', label: 'Mess Menu', Icon: Utensils },
   { name: 'marks', label: 'Exams', Icon: Award, isExams: true },
   { name: 'cgpa', label: 'CGPA Calculator', Icon: TrendingUp },
