@@ -30,8 +30,8 @@ let inFlightToken: Promise<string> | null = null;
 function ensureConfigured(): void {
   if (configured) return;
   const iosClientId = process.env.EXPO_PUBLIC_IOS_CLIENT_ID || undefined;
+  // Keep configure() free of extra scopes so adding optional scopes later never breaks silentSignIn() for existing logins.
   GoogleSignin.configure({
-    scopes: [...GMAIL_SCOPES, ...CLASSROOM_SCOPES, DRIVE_READ_SCOPE, TOPICS_SCOPE],
     iosClientId,
   });
   configured = true;
@@ -117,7 +117,7 @@ export async function connectGoogleWithScopes(required: string[]): Promise<Conne
     const res = await GoogleSignin.signIn();
     if (res.type !== 'success') return null;
     cachedToken = null;
-  } else {
+  } else if (!GoogleSignin.getCurrentUser()?.user?.email) {
     const silent = await GoogleSignin.signInSilently();
     if (silent.type !== 'success') {
       const res = await GoogleSignin.signIn();
@@ -170,6 +170,26 @@ export async function reconnectGoogleWithScopes(required: string[]): Promise<Con
   return getConnectedGoogleProfile();
 }
 
+async function fetchNativeAccessToken(): Promise<string> {
+  if (GoogleSignin.hasPreviousSignIn()) {
+    try {
+      const tokens = await GoogleSignin.getTokens();
+      if (tokens.accessToken) return tokens.accessToken;
+    } catch {
+      // Fall back to silentSignIn() below if Play Services needs re-binding.
+    }
+  }
+  const silent = await GoogleSignin.signInSilently();
+  if (silent.type !== 'success') {
+    throw new Error('Google session expired. Tap Reconnect Google once.');
+  }
+  const tokens = await GoogleSignin.getTokens();
+  if (!tokens.accessToken) {
+    throw new Error('Could not get Google access token.');
+  }
+  return tokens.accessToken;
+}
+
 export async function getGoogleAccessToken(rejected?: string): Promise<string> {
   ensureConfigured();
 
@@ -199,16 +219,9 @@ export async function getGoogleAccessToken(rejected?: string): Promise<string> {
         // Ignore clear error and continue refreshing.
       }
     }
-    const silent = await GoogleSignin.signInSilently();
-    if (silent.type !== 'success') {
-      throw new Error('Google session expired. Tap Connect Google to sign in again.');
-    }
-    const tokens = await GoogleSignin.getTokens();
-    if (!tokens.accessToken) {
-      throw new Error('Could not get Google access token.');
-    }
-    cachedToken = { token: tokens.accessToken, expiresAt: Date.now() + TOKEN_TTL_MS };
-    return tokens.accessToken;
+    const accessToken = await fetchNativeAccessToken();
+    cachedToken = { token: accessToken, expiresAt: Date.now() + TOKEN_TTL_MS };
+    return accessToken;
   })();
 
   const wrapped: Promise<string> = pending.finally(() => {
