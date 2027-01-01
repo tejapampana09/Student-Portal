@@ -24,6 +24,7 @@ The web app uses `src/app/` for routes and `src/features/` for feature component
 | --- | --- | --- |
 | Launch and navigation | [Root layout](../src/app/layout.tsx), [dashboard shell](../src/components/layouts/) | [App layout](../mobile/src/app/_layout.tsx), [intro](../mobile/src/features/intro/), [navigation](../mobile/src/features/navigation/) |
 | Dashboard | `/dashboard` · [cards](../src/features/dashboard/) | [Home](../mobile/src/features/home/) |
+| South Mess | `/mess` · [meal cards](../src/features/mess/) | [Mess screen](../mobile/src/features/mess/) |
 | Attendance | `/attendance`, `/markattendance` · [attendance UI](../src/features/attendance/) | [Attendance](../mobile/src/features/attendance/), [history](../mobile/src/features/history/), [hourly records](../mobile/src/features/hourly/) |
 | Class schedule | `/timetable`, `/subjects` · [dialogs and hooks](../src/features/timetable/) | [Timetable](../mobile/src/features/timetable/), [subjects](../mobile/src/features/subjects/) |
 | Exams | `/exams/internals`, `/exams/past-internals`, `/exams/semester-results`, `/cgpa` | [Marks](../mobile/src/features/marks/), [results](../mobile/src/features/results/) |
@@ -31,6 +32,8 @@ The web app uses `src/app/` for routes and `src/features/` for feature component
 | Feedback | `/feedback` · [dialog and styles](../src/features/feedback/) | [Feedback](../mobile/src/features/feedback/) |
 
 Other web areas include [career tools](../src/features/career/), [forums](../src/app/api/forums/), [classroom integration](../src/server/classroom/), [study resources](../src/static/resources/) and [vacant rooms](../src/server/vacant/). The academic calendar keeps the existing `/calender` URL.
+
+Both clients use the [campus clock and daily summary](../src/shared/campus/) and the [weekly menu](../src/shared/mess/south.json). The [serving schedule](../src/shared/mess/menu.ts) selects today's meals and refreshes the preview at serving boundaries and midnight IST. Keep these directories alongside `mobile/` when checking out the project. After a menu change, rebuild both clients.
 
 ## Web routes and services
 

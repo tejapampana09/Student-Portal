@@ -16,6 +16,7 @@ import {
   Sparkles,
   TrendingUp,
   User,
+  Utensils,
   X,
 } from '@/shared/ui/icons';
 import { UI } from '@/shared/ui/theme';
@@ -32,6 +33,7 @@ const EXAM_TABS = new Set<TabName>(['marks', 'past-internals', 'semester-results
 
 const MENU_ITEMS: { name: TabName; label: string; Icon: typeof Award; isExams?: boolean }[] = [
   { name: 'timetable', label: 'Timetable', Icon: Calendar },
+  { name: 'mess', label: 'Mess Menu', Icon: Utensils },
   { name: 'marks', label: 'Exams', Icon: Award, isExams: true },
   { name: 'cgpa', label: 'CGPA Calculator', Icon: TrendingUp },
   { name: 'feedback', label: 'Feedback', Icon: MessageSquareText },

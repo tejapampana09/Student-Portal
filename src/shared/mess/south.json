@@ -1,0 +1,44 @@
+{
+  "Monday": {
+    "Breakfast": ["Plain Idli", "Mixed Veg Rava Upma", "Peanut Chutney", "Sambar", "Whole wheat bread", "Butter/Jam", "Banana", "Masala Omlette", "Tea/Coffee/Milk"],
+    "Lunch": ["Garden Green Salad", "Artikaya Kobbari fry", "Soya Keema Mutter", "Dal Triveni", "Steam Rice", "Jeera Chapathi", "Curd", "Tomato Pappu", "Fresh Chutney", "Podi", "Fried Green chilli", "Boondi Laddu"],
+    "Snacks": ["Tea/Coffee/Milk", "Mixed Veg Pakodi"],
+    "Dinner": ["Achari Paneer", "Dal Fry (Only for Veg)", "Kothmeera Rasam", "Steam Rice", "Veg Yakhni Pulao", "Phulka", "Curd", "Buttermilk", "Pickle", "Ice Cream", "Murgh Shalimar", "Miriyalu Chicken Curry"]
+  },
+  "Tuesday": {
+    "Breakfast": ["Poori", "Kara Bath", "Coconut Chutney", "Aloo Sagoo", "Whole wheat bread", "Butter/Jam", "Cut Watermelon", "Boiled Egg", "Tea/Coffee/Milk"],
+    "Lunch": ["Tossed Salad (NI)", "Carrot Beans poriyal", "Turai Masala", "Dal Fry", "Steam Rice", "Phulka", "Curd", "Rasam", "Fresh Chutney", "Podi", "Fried Green chilli", "Semiya kheer"],
+    "Snacks": ["Tea/Coffee/Milk", "Chatpata Boiled Peanut"],
+    "Dinner": ["Kadai Subz Masala", "Beetroot Chana Thoran", "Vegetable sambhar", "Steam Rice", "Bombay Tomato Pulao", "Phulka", "Pumpkin Majjiga pulusu", "Fryums", "Buttermilk", "Chutney", "Sweet Lime"]
+  },
+  "Wednesday": {
+    "Breakfast": ["Medu Vada", "Ven Pongal", "Cococnut Chutney", "Mixed Veg sambar", "Whole wheat bread", "Butter/Jam", "Banana", "Boiled Egg", "Tea/Coffee/Milk"],
+    "Lunch": ["Green Salad (NI)", "Alugadda Vepudu", "Gavar Phalli Masala", "Moong & Masoor Dal Fry", "Steam Rice", "Kasoori Methi Chapathi", "Curd", "Thotakura Pappu", "Fresh Chutney", "Podi", "Fried Green chilli", "Fryums"],
+    "Snacks": ["Tea/Coffee/Milk", "Dhokla Green Chutney"],
+    "Dinner": ["Paneer Saagwala", "Dal Banjara (Only for Veg)", "Pepper rasam", "Steam Rice", "Cashew Raisin Pulao", "Phulka", "Curd", "Buttermilk", "Mango pickle", "Ice Cream", "Butter Chicken", "Andhra Spicy Kodi Kura"]
+  },
+  "Thursday": {
+    "Breakfast": ["Pav", "Semiya Bath", "Tomato Chutney", "Bhaji for Pav", "Whole wheat bread", "Butter/Jam", "Banana", "Masala Omlette", "Tea/Coffee/Milk"],
+    "Lunch": ["Green Salad", "Kakarakaya Vepudu", "Veg Lababdar", "Sabut Moong Dal fry", "Steam Rice", "Chapati", "Curd", "Mix Veg Karakuzumbu", "Fresh Chutney", "Podi", "Fried Green chilli", "Madatha Kaja"],
+    "Snacks": ["Tea/Coffee/Milk", "Cut Mirchi & Ketchup"],
+    "Dinner": ["Turai Mutter Tamatar", "Soya Mutter", "Vegetable Sambhar", "Steam Rice", "Veg Tehri", "Phulka", "Curd", "Fryums", "Buttermilk", "Fresh chutney", "Orange"]
+  },
+  "Friday": {
+    "Breakfast": ["Carrot Idli", "Dalia Khichdi", "Tomato Red Chilly Chutney", "Sambar", "Whole wheat bread", "Butter/Jam", "Cut Papaya", "Boiled Egg", "Tea/Coffee/Milk"],
+    "Lunch": ["Green Salad (NI)", "Mix Veg Vepudu", "Punjabi Kadhi Pakoda", "Dal Makhni", "Steam Rice", "Ajwain Chapati", "Curd", "Akukura Pappu", "Fresh Chutney", "Podi", "Fried Green chilli", "Fryums"],
+    "Snacks": ["Tea/Coffee/Milk", "Bombay Bhel"],
+    "Dinner": ["Chole Paneer Masala", "Dal Fry (Only for Veg)", "Pepper rasam", "Steam Rice", "Bagara Rice", "Phulka", "Curd", "Buttermilk", "Gongura pickle", "Ice Cream", "Dum Ka Murgh", "Chicken Chettinadu"]
+  },
+  "Saturday": {
+    "Breakfast": ["Aloo Paratha", "Oats Porridge", "Curd", "Pickle", "Whole wheat bread", "Butter/Jam", "Banana", "Masala Omlette", "Tea/Coffee/Milk"],
+    "Lunch": ["Green Salad (NI)", "Dondakaya Peanut Fry", "Mixed vegetable Curry", "Mudda Pappu", "Ghee", "Steam Rice", "Phulka", "Curd", "Pachi Pulusu", "Mango Pickle", "Podi", "Fried Green chilli", "Suji Halwa"],
+    "Snacks": ["Tea/Coffee/Milk", "Cream Bun"],
+    "Dinner": ["Methi Chaman", "Egg masala", "Tomato Pappu", "Steam Rice", "Green peas Pulav", "Phulka", "Curd", "Fryums", "Buttermilk", "Fresh chutney", "Ice Cream"]
+  },
+  "Sunday": {
+    "Breakfast": ["Muesli & Choco Flakes", "Set Dosa", "Peanut Coriander Chutney", "Sambar", "Whole wheat bread", "Butter/Jam", "Banana", "Boiled Egg", "Tea/Coffee/Milk"],
+    "Lunch": ["Onion & Lemon Salad", "Dosakaya Munakaya Curry", "Dal Fry (SI)", "Steam Rice", "Paneer Veg Dum Biryani", "Hyderabadi Murgh Dum Biryani", "Mirchi Ka Salan", "Veg Raitha + Pickle", "Ice Cream"],
+    "Snacks": ["Tea/Coffee/Milk", "Sprouted Chana Chatpat"],
+    "Dinner": ["Aloo Mutter Dry", "Niligiri Veg Korma", "Dal Peshawari", "Steam Rice", "Bisibella Bath", "Phulka", "Curd", "Fryums", "Buttermilk", "Mix veg pickle", "Sweet Lime", "Papad"]
+  }
+}

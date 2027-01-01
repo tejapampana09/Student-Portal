@@ -15,7 +15,9 @@
   <a href="docs/architecture.md">Code map</a>
 </p>
 
-Check your next class, explore attendance scenarios, review marks and plan your semester. The Expo app and Next.js site share a repository and have separate installs.
+Home shows your current or next class, room, attendance, CGPA and today’s class count. Select **South Mess** to see today’s four meals and serving times. The menu switches at midnight in India.
+
+The Expo app and Next.js site share a repository and have separate installs.
 
 ## Choose a starting point
 

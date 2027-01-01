@@ -10,7 +10,9 @@ The Android application ID and iOS bundle identifier are both `com.srmap.student
 
 - On a signed-out cold start the logo animates for 1.85 seconds. Tap to skip. Reduced motion skips the animation.
 - After sign-in the app opens the last page or the start page selected in Settings. Options include Attendance, Timetable and Capture.
-- Use **More** for features such as the timetable, exam results, CGPA calculator and feedback.
+- Home shows the next class, room, attendance, CGPA and a preview of the current or next meal. Tap **South Mess** or open **More → Mess Menu** to see all four meals for today.
+- The menu is bundled with the app and works offline. Meal highlights and the day follow Indian Standard Time. Breakfast runs from 7 to 9 AM on weekdays and 7:30 to 9:30 AM on weekends.
+- Use **More** for the timetable, exam results, CGPA calculator and feedback.
 - Settings includes local class reminders for the next seven days, scheduled ten minutes before each class.
 
 ## Saved login and data

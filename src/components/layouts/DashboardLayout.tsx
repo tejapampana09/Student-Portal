@@ -21,7 +21,7 @@ import {
   User, Settings, CalendarDays, Shield,
   X, Check, Loader2,
   LayoutGrid, UserCheck, CalendarClock, Fingerprint, Award, TrendingUp, BookOpen,
-  MessageSquareHeart, MoreHorizontal, Download
+  MessageSquareHeart, MoreHorizontal, Download, Utensils
 } from "lucide-react";
 
 const getInitials = (name?: string) => {
@@ -642,6 +642,7 @@ const DashboardContent: React.FC<DashboardLayoutProps> = ({ children }) => {
         ],
       },
       { title: "Cgpa Calculator", shortTitle: "CGPA", path: "/cgpa", icon: TrendingUp },
+      { title: "Mess Menu", shortTitle: "Mess", path: "/mess", icon: Utensils },
       { title: "Academic Calender", shortTitle: "Calendar", path: "/calender", icon: CalendarDays },
       { title: "Google Classroom", shortTitle: "Class", path: "/classroom", icon: BookOpen },
       { title: "Feedback", shortTitle: "Feed", path: "/feedback", icon: MessageSquareHeart },

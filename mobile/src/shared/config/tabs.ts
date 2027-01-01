@@ -11,6 +11,7 @@ export const TABS = [
   { name: 'subjects', label: 'Subjects' },
   { name: 'history', label: 'History' },
   { name: 'feedback', label: 'Feedback' },
+  { name: 'mess', label: 'Mess Menu' },
   { name: 'calendar', label: 'Calendar' },
   { name: 'profile', label: 'Profile' },
   { name: 'settings', label: 'Settings' },
