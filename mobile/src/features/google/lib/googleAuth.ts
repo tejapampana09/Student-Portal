@@ -20,7 +20,11 @@ export const CLASSROOM_SCOPES = [
 const DEVELOPER_ERROR = '10';
 const CANCELLED = '12501';
 
+const TOKEN_TTL_MS = 45 * 60 * 1000;
+
 let configured = false;
+let cachedToken: { token: string; expiresAt: number } | null = null;
+let inFlightToken: Promise<string> | null = null;
 
 function ensureConfigured(): void {
   if (configured) return;
@@ -30,6 +34,35 @@ function ensureConfigured(): void {
     iosClientId,
   });
   configured = true;
+}
+
+async function waitForInFlightToken(): Promise<void> {
+  if (!inFlightToken) return;
+  try {
+    await inFlightToken;
+  } catch {
+    // Ignore prior fetch failure before starting a fresh auth action.
+  }
+}
+
+async function clearStoredToken(): Promise<void> {
+  await waitForInFlightToken();
+  const known = cachedToken?.token;
+  cachedToken = null;
+  if (known) {
+    try {
+      await GoogleSignin.clearCachedAccessToken(known);
+    } catch {
+      // Ignore cache clear failure.
+    }
+    return;
+  }
+  try {
+    const old = await GoogleSignin.getTokens();
+    if (old.accessToken) await GoogleSignin.clearCachedAccessToken(old.accessToken);
+  } catch {
+    // Ignore when no cached token exists.
+  }
 }
 
 export interface ConnectedGoogleProfile {
@@ -76,16 +109,19 @@ export function hasGoogleScopes(required: string[]): boolean {
 
 export async function connectGoogleWithScopes(required: string[]): Promise<ConnectedGoogleProfile | null> {
   ensureConfigured();
+  await waitForInFlightToken();
   await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
 
   if (!GoogleSignin.hasPreviousSignIn()) {
     const res = await GoogleSignin.signIn();
     if (res.type !== 'success') return null;
+    cachedToken = null;
   } else {
     const silent = await GoogleSignin.signInSilently();
     if (silent.type !== 'success') {
       const res = await GoogleSignin.signIn();
       if (res.type !== 'success') return null;
+      cachedToken = null;
     }
   }
 
@@ -95,12 +131,7 @@ export async function connectGoogleWithScopes(required: string[]): Promise<Conne
   if (missing.length > 0) {
     const added = await GoogleSignin.addScopes({ scopes: missing });
     if (added?.type === 'cancelled') return null;
-    try {
-      const old = await GoogleSignin.getTokens();
-      if (old.accessToken) await GoogleSignin.clearCachedAccessToken(old.accessToken);
-    } catch {
-      // Ignore cache clear failure and let next getTokens refresh.
-    }
+    await clearStoredToken();
     try {
       await GoogleSignin.signInSilently();
     } catch {
@@ -113,12 +144,7 @@ export async function connectGoogleWithScopes(required: string[]): Promise<Conne
 
 export async function reconnectGoogleWithScopes(required: string[]): Promise<ConnectedGoogleProfile | null> {
   ensureConfigured();
-  try {
-    const old = await GoogleSignin.getTokens();
-    if (old.accessToken) await GoogleSignin.clearCachedAccessToken(old.accessToken);
-  } catch {
-    // Ignore when no cached token exists.
-  }
+  await clearStoredToken();
   try {
     await GoogleSignin.signOut();
   } catch {
@@ -133,12 +159,7 @@ export async function reconnectGoogleWithScopes(required: string[]): Promise<Con
   if (missing.length > 0) {
     const added = await GoogleSignin.addScopes({ scopes: missing });
     if (added?.type === 'cancelled') return null;
-    try {
-      const stale = await GoogleSignin.getTokens();
-      if (stale.accessToken) await GoogleSignin.clearCachedAccessToken(stale.accessToken);
-    } catch {
-      // Ignore cache clear failure.
-    }
+    await clearStoredToken();
     try {
       await GoogleSignin.signInSilently();
     } catch {
@@ -150,29 +171,63 @@ export async function reconnectGoogleWithScopes(required: string[]): Promise<Con
 
 export async function getGoogleAccessToken(rejected?: string): Promise<string> {
   ensureConfigured();
+
   if (rejected) {
-    await GoogleSignin.clearCachedAccessToken(rejected);
+    if (cachedToken && cachedToken.token !== rejected && Date.now() < cachedToken.expiresAt) {
+      return cachedToken.token;
+    }
+    if (inFlightToken) {
+      const next = await inFlightToken;
+      if (next !== rejected) return next;
+    }
+    cachedToken = null;
+  } else {
+    if (cachedToken && Date.now() < cachedToken.expiresAt) {
+      return cachedToken.token;
+    }
+    if (inFlightToken) {
+      return inFlightToken;
+    }
   }
-  const silent = await GoogleSignin.signInSilently();
-  if (silent.type !== 'success') {
-    throw new Error('Google session expired. Tap Connect Google to sign in again.');
-  }
-  const tokens = await GoogleSignin.getTokens();
-  if (!tokens.accessToken) {
-    throw new Error('Could not get Google access token.');
-  }
-  return tokens.accessToken;
+
+  const pending = (async () => {
+    if (rejected) {
+      try {
+        await GoogleSignin.clearCachedAccessToken(rejected);
+      } catch {
+        // Ignore clear error and continue refreshing.
+      }
+    }
+    const silent = await GoogleSignin.signInSilently();
+    if (silent.type !== 'success') {
+      throw new Error('Google session expired. Tap Connect Google to sign in again.');
+    }
+    const tokens = await GoogleSignin.getTokens();
+    if (!tokens.accessToken) {
+      throw new Error('Could not get Google access token.');
+    }
+    cachedToken = { token: tokens.accessToken, expiresAt: Date.now() + TOKEN_TTL_MS };
+    return tokens.accessToken;
+  })();
+
+  const wrapped: Promise<string> = pending.finally(() => {
+    if (inFlightToken === wrapped) inFlightToken = null;
+  });
+  inFlightToken = wrapped;
+
+  return wrapped;
 }
 
 export async function disconnectGoogleAccount(): Promise<void> {
   ensureConfigured();
-  try {
-    const old = await GoogleSignin.getTokens();
-    if (old.accessToken) await GoogleSignin.clearCachedAccessToken(old.accessToken);
-  } catch {
-    // Ignore cache clear failure.
-  }
+  await clearStoredToken();
   await GoogleSignin.signOut();
+}
+
+export function __resetGoogleAuthCacheForTests(): void {
+  cachedToken = null;
+  inFlightToken = null;
+  configured = false;
 }
 
 export async function googleFetchJson<T>(
