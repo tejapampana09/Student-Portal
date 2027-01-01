@@ -17,9 +17,10 @@ import PortalConnections from "@/features/settings/components/PortalConnections"
 import ReportIssue from "@/features/settings/components/ReportIssue";
 import { useLocalStorageContext } from "@/context/LocalStorageContext";
 import { useIsMobile } from "@/hooks/utils/useMobile";
-import { handleRegNumberChange } from "@/shared/utils/functions";
+import { extractErrorMessage, handleRegNumberChange } from "@/shared/utils/functions";
+import { getPasswordValidation, isValidPassword } from "@/validators/auth/forgot";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Sun, Moon, Database, Lock, User, Calendar, Clock, Hash, Expand, Shrink, ChevronDown, ChevronUp, RefreshCw, Trash2, Flag, LayoutDashboard, Fingerprint, CalendarDays, CheckSquare, Sunrise, Check } from "lucide-react";
+import { Sun, Moon, Database, Lock, User, Calendar, Clock, Hash, Expand, Shrink, ChevronDown, ChevronUp, RefreshCw, Trash2, Flag, LayoutDashboard, Fingerprint, CalendarDays, CheckSquare, Sunrise, Check, KeyRound } from "lucide-react";
 import NotificationPreferencesCard from "@/features/settings/components/NotificationPreferencesCard";
 
 const FIELD_META: Record<string, { label: string; icon: React.ReactNode; sensitive?: boolean }> = {
@@ -273,6 +274,61 @@ const Settings = () => {
   const [addAccountDialogOpen, setAddAccountDialogOpen] = useState(false);
   const [newAccountUsername, setNewAccountUsername] = useState("");
   const [newAccountPassword, setNewAccountPassword] = useState("");
+  const [resetOtp, setResetOtp] = useState("");
+  const [resetNewPass, setResetNewPass] = useState("");
+  const [resetOtpSent, setResetOtpSent] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+
+  const handleSendResetOtp = async (regNo: string) => {
+    if (!regNo) return;
+    setResetLoading(true);
+    try {
+      const res = await API.post("/auth/forgot", { username: regNo, type: "initiate" });
+      if (res.data?.success) {
+        setResetOtpSent(true);
+        toast({ title: "OTP Sent", description: res.data?.message || "Check your registered email / phone." });
+      } else {
+        toast({ title: "Error", description: res.data?.message || "Could not send OTP.", variant: "destructive" });
+      }
+    } catch (err) {
+      toast({ title: "Error", description: extractErrorMessage(err) || "Could not send OTP.", variant: "destructive" });
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  const handleApplyResetPassword = async (regNo: string) => {
+    if (!regNo || !resetOtp.trim() || !resetNewPass) {
+      toast({ title: "Error", description: "Enter both OTP and new password.", variant: "destructive" });
+      return;
+    }
+    const [ok, msg] = isValidPassword(resetNewPass);
+    if (!ok) {
+      toast({ title: "Invalid Password", description: msg || "Password does not meet requirements.", variant: "destructive" });
+      return;
+    }
+    setResetLoading(true);
+    try {
+      const res = await API.post("/auth/forgot", {
+        type: "change",
+        username: regNo,
+        otp: resetOtp.trim(),
+        newpass: resetNewPass,
+      });
+      if (res.data?.success) {
+        toast({ title: "Password Changed", description: "Your SRM password is updated and synced." });
+        setResetOtp("");
+        setResetNewPass("");
+        setResetOtpSent(false);
+      } else {
+        toast({ title: "Error", description: res.data?.message || "Could not change password.", variant: "destructive" });
+      }
+    } catch (err) {
+      toast({ title: "Error", description: extractErrorMessage(err) || "Could not change password.", variant: "destructive" });
+    } finally {
+      setResetLoading(false);
+    }
+  };
 
   const fetchDatabaseData = async () => {
     setLoadingDatabaseData(true);
@@ -671,6 +727,78 @@ const Settings = () => {
             <p className="text-xs text-muted-foreground">You can store up to 5 accounts.</p>
           </div>
         </AccordionRow>
+
+        {activeAccount && (
+          <AccordionRow
+            icon={<KeyRound className="h-4 w-4" />}
+            label="Reset SRM Password"
+            sub={`Send OTP via SRM Student Corner (${activeAccount.username})`}
+          >
+            <div className="flex flex-col gap-3 pt-3">
+              {!resetOtpSent ? (
+                <Button
+                  type="button"
+                  disabled={resetLoading}
+                  onClick={() => void handleSendResetOtp(activeAccount.username)}
+                >
+                  {resetLoading ? "Sending OTP..." : `Send OTP to ${activeAccount.username}`}
+                </Button>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reset-otp" className="text-xs">OTP</Label>
+                    <Input
+                      id="reset-otp"
+                      placeholder="Enter OTP"
+                      value={resetOtp}
+                      onChange={(e) => setResetOtp(e.target.value)}
+                      maxLength={8}
+                      disabled={resetLoading}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reset-new-pass" className="text-xs">New Password</Label>
+                    <Input
+                      id="reset-new-pass"
+                      type="password"
+                      placeholder="8–16 chars, Aa1@"
+                      value={resetNewPass}
+                      onChange={(e) => setResetNewPass(e.target.value)}
+                      disabled={resetLoading}
+                    />
+                    {resetNewPass && (
+                      <ul className="text-[11px] pl-4 list-disc space-y-0.5 text-muted-foreground">
+                        {getPasswordValidation(resetNewPass).map((rule, i) => (
+                          <li key={i} className={rule.isValid ? "text-emerald-500" : "text-red-500"}>
+                            {rule.message}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      className="flex-1"
+                      disabled={resetLoading || !resetOtp.trim() || !isValidPassword(resetNewPass)[0]}
+                      onClick={() => void handleApplyResetPassword(activeAccount.username)}
+                    >
+                      {resetLoading ? "Changing..." : "Change Password"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={resetLoading}
+                      onClick={() => void handleSendResetOtp(activeAccount.username)}
+                    >
+                      Resend
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          </AccordionRow>
+        )}
       </SettingsCard>
 
       <SettingsCard label="Other">

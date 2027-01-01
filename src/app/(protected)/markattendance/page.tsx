@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { useToast } from "@/hooks/utils/useToast";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Loader2, Fingerprint, Users, CheckCircle2, Mic } from "lucide-react";
+import { Loader2, Fingerprint, Users, CheckCircle2, Mic, X } from "lucide-react";
 import API from "@/lib/api/axiosClient";
 import { useSessionValidator } from "@/hooks/auth/useSessionValidator";
 import { extractErrorMessage } from "@/shared/utils/functions";
@@ -40,6 +40,14 @@ const AttendanceCode = () => {
       setIsVoiceOpen(true);
     }
   }, [searchParams]);
+
+  // Auto-hide transient submission status like SRM HRDSystem (6s success, 8s failure).
+  useEffect(() => {
+    if (multiResults.length === 0) return;
+    const allGood = multiResults.every((r) => r.success);
+    const id = setTimeout(() => setMultiResults([]), allGood ? 6000 : 8000);
+    return () => clearTimeout(id);
+  }, [multiResults]);
 
   const savedAccounts = useMemo(() => {
     return Array.isArray(profile.accounts) ? profile.accounts : [];
@@ -110,6 +118,7 @@ const AttendanceCode = () => {
   const isValidCodeFormat = (code: string) => /^[A-Z]\d{6}$/.test(code);
 
   const toggleAccountSelection = (username: string) => {
+    setMultiResults([]);
     setSelectedUsernames((prev) =>
       prev.includes(username) ? prev.filter((u) => u !== username) : [...prev, username]
     );
@@ -277,6 +286,7 @@ const AttendanceCode = () => {
               <button
                 type="button"
                 onClick={() => {
+                  setMultiResults([]);
                   if (selectedUsernames.length === savedAccounts.length) {
                     setSelectedUsernames([profile.activeAccountId || savedAccounts[0]?.username]);
                   } else {
@@ -349,6 +359,7 @@ const AttendanceCode = () => {
             placeholder="A 1 2 3 4 5 6"
             value={attendanceCode}
             onChange={(e) => {
+              setMultiResults([]);
               const value = e.target.value.toUpperCase();
               const firstChar = value.charAt(0).replace(/[^A-Z]/g, "");
               const digits = value.slice(1).replace(/[^0-9]/g, "").slice(0, 6);
@@ -380,9 +391,19 @@ const AttendanceCode = () => {
 
         {multiResults.length > 0 && (
           <div className="flex flex-col gap-2 p-3.5 rounded-2xl border border-border/60 bg-card divide-y divide-border/40">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground pb-1">
-              Submission Status
-            </p>
+            <div className="flex items-center justify-between pb-1">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Submission Status
+              </p>
+              <button
+                type="button"
+                onClick={() => setMultiResults([])}
+                className="text-muted-foreground hover:text-foreground transition-colors"
+                aria-label="Dismiss submission status"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
             {multiResults.map((res) => (
               <div key={res.username} className="flex items-center justify-between gap-3 pt-2">
                 <div className="flex items-center gap-2 min-w-0">

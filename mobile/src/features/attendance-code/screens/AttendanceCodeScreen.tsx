@@ -12,7 +12,7 @@ import { createStyles } from '@/shared/lib/scale';
 import { useStore } from '@/shared/lib/store';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text, TextInput } from '@/shared/ui/Text';
-import { Fingerprint, Plus, Users } from '@/shared/ui/icons';
+import { Fingerprint, Plus, Users, X } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 import { UI, useChromePadding } from '@/shared/ui/theme';
 import { getSavedAccounts, sameAccount, type SavedAccount } from '@/storage/vault';
@@ -55,9 +55,24 @@ export function AttendanceCodeScreen() {
           .map(({ username, password }) => ({ username, password }));
         prewarmAttendanceSessions(others);
       }, 8 * 60 * 1000);
-      return () => clearInterval(timer);
+      return () => {
+        clearInterval(timer);
+        setNotice(null);
+        setMultiResults([]);
+      };
     }, [activeAccount])
   );
+
+  // Auto-hide transient submission status like SRM HRDSystem (6s success, 8s failure).
+  useEffect(() => {
+    if (!notice && !multiResults.length) return;
+    const allGood = (notice ? notice.good : true) && multiResults.every(r => r.success);
+    const id = setTimeout(() => {
+      setNotice(null);
+      setMultiResults([]);
+    }, allGood ? 6000 : 8000);
+    return () => clearTimeout(id);
+  }, [notice, multiResults]);
 
   // Open keyboard automatically when triggered from Android Quick Settings Tile or Shake-to-Capture.
   useEffect(() => {
@@ -68,12 +83,18 @@ export function AttendanceCodeScreen() {
     return () => clearTimeout(id);
   }, [autofocus]);
 
+  const clearStatus = () => {
+    setNotice(null);
+    setMultiResults([]);
+  };
+
   const selectedTargets = useMemo(
     () => savedAccounts.filter(acc => selectedUsernames.some(name => sameAccount(name, acc.username))),
     [savedAccounts, selectedUsernames]
   );
 
   const toggleAccount = (username: string) => {
+    clearStatus();
     setSelectedUsernames(current => {
       const exists = current.some(name => sameAccount(name, username));
       if (exists) return current.filter(name => !sameAccount(name, username));
@@ -82,6 +103,7 @@ export function AttendanceCodeScreen() {
   };
 
   const toggleAll = () => {
+    clearStatus();
     if (selectedTargets.length === savedAccounts.length) {
       const fallback = activeAccount
         ? savedAccounts.find(acc => sameAccount(acc.username, activeAccount))?.username ?? savedAccounts[0]?.username
@@ -101,6 +123,7 @@ export function AttendanceCodeScreen() {
   };
 
   const handleChange = (raw: string) => {
+    clearStatus();
     const clean = raw.toUpperCase();
     const first = clean.charAt(0).replace(/[^A-Z]/g, '');
     const rest = clean.slice(1).replace(/[^0-9]/g, '').slice(0, 6);
@@ -313,12 +336,20 @@ export function AttendanceCodeScreen() {
           {notice ? (
             <View style={[styles.noticeBox, notice.good ? styles.noticeGood : styles.noticeBad]}>
               <Text style={[styles.noticeText, notice.good ? styles.good : styles.bad]} accessibilityLiveRegion="polite">{notice.text}</Text>
+              <TouchableOpacity onPress={clearStatus} hitSlop={8} accessibilityRole="button" accessibilityLabel="Dismiss status">
+                <X size={15} color={notice.good ? '#059669' : '#DC2626'} />
+              </TouchableOpacity>
             </View>
           ) : null}
 
           {multiResults.length > 0 ? (
             <View style={styles.resultsCard}>
-              <Text style={styles.resultsHead}>SUBMISSION STATUS</Text>
+              <View style={styles.resultsHeaderRow}>
+                <Text style={styles.resultsHead}>SUBMISSION STATUS</Text>
+                <TouchableOpacity onPress={clearStatus} hitSlop={8} accessibilityRole="button" accessibilityLabel="Dismiss submission status">
+                  <X size={15} color="#64748B" />
+                </TouchableOpacity>
+              </View>
               {multiResults.map((res, idx) => (
                 <View key={res.username} style={[styles.resultRow, idx > 0 && styles.resultDivider]}>
                   <View style={styles.resultLeft}>
@@ -400,12 +431,13 @@ const styles = createStyles({
   submitBtn: { height: 52, borderRadius: 18, backgroundColor: '#0F172A', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, shadowColor: '#0F172A', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   busy: { opacity: 0.65 },
   submitText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700', letterSpacing: 0.6, paddingRight: 2, flexShrink: 0 },
-  noticeBox: { padding: 12, borderRadius: 14 },
+  noticeBox: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 14, borderRadius: 14 },
   noticeGood: { backgroundColor: '#DCFCE7' },
   noticeBad: { backgroundColor: '#FEE2E2' },
-  noticeText: { fontSize: 12.5, fontWeight: '600', textAlign: 'center', lineHeight: 18 },
+  noticeText: { flex: 1, fontSize: 12.5, fontWeight: '600', lineHeight: 18 },
   resultsCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 },
-  resultsHead: { fontSize: 10.5, fontWeight: '700', color: '#64748B', letterSpacing: 0.8, marginBottom: 6 },
+  resultsHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  resultsHead: { fontSize: 10.5, fontWeight: '700', color: '#64748B', letterSpacing: 0.8 },
   resultRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 10 },
   resultDivider: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   resultLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 },

@@ -13,7 +13,7 @@ import API from "@/lib/api/axiosClient";
 import usePasswordToggle from "@/hooks/utils/usePasswordToggle";
 import Logo from "../../../../public/icons/round_corner_logo.png";
 import Logo_White from "../../../../public/icons/round_corner_logo.png";
-import { handleRegNumberChange } from "@/shared/utils/functions";
+import { extractErrorMessage, handleRegNumberChange } from "@/shared/utils/functions";
 import { isValidPassword, getPasswordValidation } from "@/validators/auth/forgot";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { isValidRegNumber } from "@/validators/auth/login";
@@ -46,21 +46,20 @@ const ForgotPassword = () => {
     setLoading(true);
     try {
       const response = await API.post("/auth/forgot", { username, type: "initiate" });
-      await response.data;
       if (response.data?.success) {
-        toast({ title: "Success", description: "Otp Sent!" });
+        toast({ title: "OTP Sent", description: response.data?.message || "Check your registered email / phone." });
         setIsOtpSent(true);
       } else {
         toast({
           title: "Error",
-          description: "Otp Limit Exceeded, Try Again Tomorrow!",
+          description: response.data?.message || "Could not send OTP. Please try again.",
           variant: "destructive",
         });
       }
     } catch (error) {
       toast({
         title: "Error",
-        description: "Error Sending Otp, Please Try Again.",
+        description: extractErrorMessage(error) || "Error sending OTP, please try again.",
         variant: "destructive",
       });
     } finally {
@@ -72,7 +71,7 @@ const ForgotPassword = () => {
     if (!otp.trim() || !newPassword.trim()) {
       toast({
         title: "Error",
-        description: "Fill Otp And New Password.",
+        description: "Enter both OTP and new password.",
         variant: "destructive",
       });
       return;
@@ -82,7 +81,7 @@ const ForgotPassword = () => {
     if (!isValid) {
       return toast({
         title: "Invalid Password",
-        description: message || "Password Must Meet All Requirements Listed.",
+        description: message || "Password must meet all requirements listed.",
         variant: "destructive",
       });
     }
@@ -90,24 +89,23 @@ const ForgotPassword = () => {
     setLoading(true);
     try {
       const response = await API.post("/auth/forgot", { type: "change", username, newpass: newPassword, otp });
-      await response.data;
       if (response.data?.success) {
         toast({
           title: "Success",
-          description: "Password Changed!",
+          description: response.data?.message || "Password changed! Sign in with your new password.",
         });
         router.push("/login");
       } else {
         toast({
           title: "Error",
-          description: "Can't Change Password, Check Otp Again!",
+          description: response.data?.message || "Could not change password. Check OTP again.",
           variant: "destructive",
         });
       }
     } catch (error) {
       toast({
         title: "Error",
-        description: "Error Changing Password, Please Try Again.",
+        description: extractErrorMessage(error) || "Error changing password, please try again.",
         variant: "destructive",
       });
     } finally {
@@ -140,7 +138,7 @@ const ForgotPassword = () => {
             />
           </div>
           <span className={`text-xl font-bold ${theme === "dark" ? "text-white" : "text-gray-900"
-            }`}>SRMAP API</span>
+            }`}>SRMAP Student Portal</span>
         </Link>
         <Button
           variant="ghost"
@@ -277,7 +275,7 @@ const ForgotPassword = () => {
               <Button
                 type="submit"
                 className="w-full h-11 font-medium bg-black text-white hover:bg-gray-900 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
-                disabled={loading || (isOtpSent && !isValidPassword)}
+                disabled={loading || (isOtpSent && (!otp.trim() || !isValidPassword(newPassword)[0]))}
               >
                 {loading ? (
                   <span className="flex items-center gap-2">
@@ -290,6 +288,16 @@ const ForgotPassword = () => {
                   "Change Password"
                 )}
               </Button>
+              {isOtpSent && (
+                <button
+                  type="button"
+                  onClick={() => void handleSendOtp()}
+                  disabled={loading}
+                  className={`text-xs underline transition-colors disabled:opacity-50 ${theme === "dark" ? "text-gray-300 hover:text-white" : "text-gray-600 hover:text-gray-900"}`}
+                >
+                  Resend OTP
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => router.push("/login")}
