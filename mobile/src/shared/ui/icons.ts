@@ -66,4 +66,8 @@ export { default as Trash2 } from 'lucide-react-native/icons/trash-2';
 export { default as User } from 'lucide-react-native/icons/user';
 export { default as Users } from 'lucide-react-native/icons/users';
 export { default as X } from 'lucide-react-native/icons/x';
+export { default as Utensils } from 'lucide-react-native/icons/utensils';
+export { default as Sunrise } from 'lucide-react-native/icons/sunrise';
+export { default as Soup } from 'lucide-react-native/icons/soup';
+export { default as Coffee } from 'lucide-react-native/icons/coffee';
 export type { LucideIcon } from 'lucide-react-native';

@@ -19,6 +19,7 @@ export interface DashboardWidgetsConfig {
   attendanceRing: boolean;
   cgpaCard: boolean;
   timetable: boolean;
+  mess: boolean;
   studentEmails: boolean;
 }
 
@@ -28,6 +29,7 @@ export const DEFAULT_WIDGETS_CONFIG: DashboardWidgetsConfig = {
   attendanceRing: true,
   cgpaCard: true,
   timetable: true,
+  mess: true,
   studentEmails: true,
 };
 
@@ -44,26 +46,26 @@ const WIDGET_DEFINITIONS: Array<{
 }> = [
   {
     key: "studentCard",
-    title: "Digital Student ID Card",
-    description: "Official verified institutional credential with QR code and active status",
+    title: "Student details",
+    description: "Program, semester and registration number",
     icon: "🪪",
   },
   {
     key: "upcomingClass",
-    title: "Live / Next Class Telemetry",
-    description: "Real-time lecture timing, classroom venue, and course status",
+    title: "Current or next class",
+    description: "Class times, room and campus holidays",
     icon: "📍",
   },
   {
     key: "attendanceRing",
-    title: "Attendance Gauge & Bunks",
-    description: "Overall percentage ring and total safe bunks summary",
+    title: "Attendance",
+    description: "Overall percentage and subjects with the lowest attendance",
     icon: "🎯",
   },
   {
     key: "cgpaCard",
-    title: "CGPA & Academic Standing",
-    description: "Cumulative GPA, grading scale progress bar, and academic standing",
+    title: "CGPA",
+    description: "Your cumulative grade point average",
     icon: "🎓",
   },
   {
@@ -71,6 +73,12 @@ const WIDGET_DEFINITIONS: Array<{
     title: "Today's Schedule & Timetable",
     description: "Full day lecture schedule with class status & times",
     icon: "📅",
+  },
+  {
+    key: "mess",
+    title: "South Mess",
+    description: "Today’s menu and serving times",
+    icon: "🍽️",
   },
   {
     key: "studentEmails",
@@ -100,12 +108,13 @@ export const CustomizeDashboardModal: React.FC<Props> = ({ config, onChange }) =
         <Button
           variant="outline"
           size="sm"
-          className="h-8 px-2.5 sm:px-3 rounded-full border-white/20 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white backdrop-blur-md gap-1.5 shadow-sm transition-all hover:scale-105 shrink-0"
+          aria-label="Customize dashboard"
+          className="h-10 gap-2 rounded-xl border-border bg-card px-3 text-xs font-semibold text-foreground shadow-none transition-colors hover:bg-muted"
         >
-          <SlidersHorizontal className="h-3.5 w-3.5 text-white shrink-0" />
-          <span>Customize</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-white/20 text-white font-bold">
-            {activeCount}/6
+          <SlidersHorizontal className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">Customize</span>
+          <span className="hidden lg:inline text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground font-bold">
+            {activeCount}/{WIDGET_DEFINITIONS.length}
           </span>
         </Button>
       </DialogTrigger>

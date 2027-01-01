@@ -34,8 +34,9 @@ export function DashboardLayout() {
   const isDark = theme === 'dark';
   const pageBg = isDark ? '#090D16' : UI.bg;
   const tabs = useMemo(
-    () => PRIMARY_TABS.map(name => TABS.find(tab => tab.name === name)).filter((tab): tab is (typeof TABS)[number] => !!tab),
-    []
+    () => (navigation === 'bottom' ? PRIMARY_TABS : [...PRIMARY_TABS, 'mess'])
+      .map(name => TABS.find(tab => tab.name === name)).filter((tab): tab is (typeof TABS)[number] => !!tab),
+    [navigation]
   );
   const page = usePathname().split('/').pop() ?? '';
   const active = isTab(page) ? page : null;
