@@ -4,7 +4,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AddAccountDialog } from '@/features/account';
 import { session } from '@/portal/client';
 import { toPortalError } from '@/portal/http/errors';
-import { submitAttendanceCode, submitAttendanceCodeForAccount, type CodeOutcome } from '@/portal/submissions/attendanceCode';
+import { prewarmAttendanceSessions, submitAttendanceCode, submitAttendanceCodeForAccount, type CodeOutcome } from '@/portal/submissions/attendanceCode';
 import { load, useRecord } from '@/records/records';
 import { MAX_SAVED_ACCOUNTS } from '@/shared/config/app';
 import { track } from '@/shared/lib/analytics';
@@ -44,7 +44,19 @@ export function AttendanceCodeScreen() {
         const kept = current.filter(name => valid.some(v => sameAccount(v, name)));
         return kept.length ? kept : valid;
       });
-    }, [])
+      const secondaries = list
+        .filter(acc => !activeAccount || !sameAccount(acc.username, activeAccount))
+        .map(({ username, password }) => ({ username, password }));
+      prewarmAttendanceSessions(secondaries);
+      const timer = setInterval(() => {
+        const latest = getSavedAccounts();
+        const others = latest
+          .filter(acc => !activeAccount || !sameAccount(acc.username, activeAccount))
+          .map(({ username, password }) => ({ username, password }));
+        prewarmAttendanceSessions(others);
+      }, 8 * 60 * 1000);
+      return () => clearInterval(timer);
+    }, [activeAccount])
   );
 
   // Open keyboard automatically when triggered from Android Quick Settings Tile or Shake-to-Capture.
@@ -85,6 +97,7 @@ export function AttendanceCodeScreen() {
     setSelectedUsernames(current => (
       current.some(name => sameAccount(name, added.username)) ? current : [...current, added.username]
     ));
+    prewarmAttendanceSessions([{ username: added.username, password: added.password }]);
   };
 
   const handleChange = (raw: string) => {

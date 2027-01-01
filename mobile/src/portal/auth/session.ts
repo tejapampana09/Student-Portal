@@ -1,5 +1,6 @@
 import { createStore, type Store } from '@/shared/lib/store';
 import type { Credentials, LiveSession, Vault } from '@/storage/vault';
+import { ENDPOINTS } from '../http/endpoints';
 import { PortalError } from '../http/errors';
 import { isExpired } from '../http/html';
 import type { PortalRequest, PortalResponse, Send } from '../http/send';
@@ -26,11 +27,12 @@ export interface Session {
   signIn: (credentials: Credentials) => Promise<void>;
   switchTo: (credentials: Credentials) => void;
   renew: () => Promise<void>;
+  prewarm: () => Promise<void>;
   signOut: () => void;
   request: (request: SessionRequest) => Promise<PortalResponse>;
 }
 
-const IDLE_LIMIT = 10 * 60 * 1000;
+const IDLE_LIMIT = 8 * 60 * 1000;
 const RENEWAL_PAUSE = 30 * 1000;
 
 export function createSession({ send, login, vault, now = Date.now }: SessionDependencies): Session {
@@ -99,6 +101,34 @@ export function createSession({ send, login, vault, now = Date.now }: SessionDep
     return replaced || now() - (live?.usedAt ?? 0) > IDLE_LIMIT;
   }
 
+  const request: Session['request'] = async (req) => {
+    if (!credentials) throw new PortalError('signedOut');
+    const started = epoch;
+    const guard = () => {
+      if (started !== epoch) throw new PortalError('cancelled');
+    };
+
+    let sessionId = live?.id ?? await replace(null);
+    guard();
+    let response = await deliver(req, sessionId);
+    guard();
+
+    if (looksDead(response, sessionId)) {
+      sessionId = await replace(sessionId);
+      guard();
+      response = await deliver(req, sessionId);
+      guard();
+      if (isExpired(response)) throw new PortalError('expired');
+    }
+
+    if (response.status !== 200) throw new PortalError('server');
+    if (live?.id === sessionId) {
+      live.usedAt = now();
+      vault.keepSession(live);
+    }
+    return response;
+  };
+
   return {
     state,
     restore: () => {
@@ -120,33 +150,23 @@ export function createSession({ send, login, vault, now = Date.now }: SessionDep
     renew: async () => {
       await (renewal ?? open());
     },
+    prewarm: async () => {
+      if (!credentials) return;
+      if (live && now() - live.usedAt < IDLE_LIMIT) return;
+      try {
+        if (!live) {
+          await replace(null);
+          return;
+        }
+        await request({ url: ENDPOINTS.report, method: 'POST', body: 'ids=1', retry: false, timeout: 8000 });
+      } catch {
+        // Background warm-up never interrupts the user.
+      }
+    },
     signOut: () => {
       vault.clear();
       activate(null, null);
     },
-    request: async (request) => {
-      if (!credentials) throw new PortalError('signedOut');
-      const started = epoch;
-      const guard = () => {
-        if (started !== epoch) throw new PortalError('cancelled');
-      };
-
-      let sessionId = live?.id ?? await replace(null);
-      guard();
-      let response = await deliver(request, sessionId);
-      guard();
-
-      if (looksDead(response, sessionId)) {
-        sessionId = await replace(sessionId);
-        guard();
-        response = await deliver(request, sessionId);
-        guard();
-        if (isExpired(response)) throw new PortalError('expired');
-      }
-
-      if (response.status !== 200) throw new PortalError('server');
-      if (live?.id === sessionId) live.usedAt = now();
-      return response;
-    }
+    request,
   };
 }

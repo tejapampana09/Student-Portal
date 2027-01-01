@@ -22,8 +22,61 @@ export interface Vault {
   clear: () => void;
 }
 
-const KEYS = { username: 'username', password: 'password', session: 'sessionId', sessionTime: 'sessionTime', accounts: 'saved_accounts' };
+const KEYS = {
+  username: 'username',
+  password: 'password',
+  session: 'sessionId',
+  sessionTime: 'sessionTime',
+  accounts: 'saved_accounts',
+  accountSessions: 'saved_account_sessions',
+};
 const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+
+function normalizeAccount(username: string): string {
+  return username.trim().toUpperCase();
+}
+
+function readSessionMap(): Record<string, LiveSession> {
+  try {
+    const parsed: unknown = JSON.parse(read(KEYS.accountSessions) || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as Record<string, LiveSession>;
+  } catch {
+    return {};
+  }
+}
+
+function writeSessionMap(map: Record<string, LiveSession>): void {
+  write(KEYS.accountSessions, JSON.stringify(map));
+}
+
+export function getAccountSession(username: string): LiveSession | null {
+  const entry = readSessionMap()[normalizeAccount(username)];
+  if (!entry || typeof entry.id !== 'string' || !entry.id) return null;
+  return { id: entry.id, usedAt: Number(entry.usedAt) || 0 };
+}
+
+export function keepAccountSession(username: string, session: LiveSession | null): void {
+  const key = normalizeAccount(username);
+  if (!key) return;
+  const map = readSessionMap();
+  if (!session) {
+    if (!(key in map)) return;
+    delete map[key];
+  } else {
+    map[key] = { id: session.id, usedAt: session.usedAt };
+  }
+  const keys = Object.keys(map);
+  if (keys.length > MAX_SAVED_ACCOUNTS) {
+    keys.sort((a, b) => (map[b]?.usedAt ?? 0) - (map[a]?.usedAt ?? 0));
+    for (const extra of keys.slice(MAX_SAVED_ACCOUNTS)) delete map[extra];
+  }
+  writeSessionMap(map);
+}
+
+export function removeAccountSession(username: string): void {
+  keepAccountSession(username, null);
+}
 
 function read(key: string): string | null {
   try {
@@ -100,5 +153,6 @@ export function nameAccount(username: string, studentName: string): void {
 }
 
 export function removeAccount(username: string): SavedAccount[] {
+  removeAccountSession(username);
   return keepAccounts(getSavedAccounts().filter(item => !sameAccount(item.username, username)));
 }

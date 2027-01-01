@@ -162,6 +162,21 @@ export const StudentDataProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [lProfile.data, lProfile.sessionId, lProfile.sessionTime, lProfile.hasCachedData, fetchFreshData, initiateSession]);
 
+  const silentReconnect = useCallback(async () => {
+    try {
+      const res = await API.get('/srmapi/initiate/session');
+      if (res.data?.success && res.data?.sessionId) {
+        updateActiveAccount({
+          sessionId: res.data.sessionId,
+          sessionTime: res.data.sessionTime,
+          hasCachedData: false,
+        });
+      }
+    } catch {
+      // Silent background reconnect never interrupts the user.
+    }
+  }, [updateActiveAccount]);
+
   useEffect(() => {
     if (!isAuthenticated) return;
     hasFetchedOnLoadRef.current = false;
@@ -169,6 +184,28 @@ export const StudentDataProvider = ({ children }: { children: ReactNode }) => {
     initializeStudentData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, lProfile.activeAccountId]);
+
+  // Keep SRM session silently warm in the background (no 10-min expiry UI or manual reconnect)
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const KEEP_ALIVE_MS = 8 * 60 * 1000;
+    const checkAndWarm = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (!lProfile.sessionId || !lProfile.sessionTime || !isSessionValid(lProfile.sessionTime)) {
+        void silentReconnect();
+      }
+    };
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void silentReconnect();
+    }, KEEP_ALIVE_MS);
+    const onVisible = () => checkAndWarm();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [isAuthenticated, lProfile.sessionId, lProfile.sessionTime, silentReconnect]);
 
   return (
     <StudentDataContext.Provider

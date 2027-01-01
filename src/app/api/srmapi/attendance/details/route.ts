@@ -5,6 +5,7 @@ import { PARAMETERS } from "@/shared/utils/messages";
 import { errorResponse, decryptData, requireAuthResponse } from "@/server/utils/functions";
 import { UNAUTHORIZED, INVALID_CREDENTIALS } from "@/shared/utils/messages";
 import { getFullDateAndTime } from "@/shared/utils/functions";
+import { handleUserSession } from "@/server/auth/handleUserSession";
 import { fetchAttendance } from "@/server/srmapi/utils/fetchCheckAttendance";
 
 export async function POST(req: NextRequest) {
@@ -28,6 +29,7 @@ export async function POST(req: NextRequest) {
         }
 
         let activeSessionId = sessionId;
+        let renewedSession: { sessionId: string; sessionTime: string } | null = null;
         if (!activeSessionId && user?.session_id) {
             try { activeSessionId = decryptData(user.session_id) as string; } catch {}
         }
@@ -35,11 +37,34 @@ export async function POST(req: NextRequest) {
             activeSessionId = user.session;
         }
 
+        if (!activeSessionId && user?.portal_password) {
+            try {
+                const password = String(decryptData(user.portal_password));
+                const initRes = await handleUserSession({ username: auth.payload.username, password });
+                if (initRes.success && initRes.sessionId) {
+                    activeSessionId = initRes.sessionId;
+                    renewedSession = { sessionId: initRes.sessionId, sessionTime: initRes.sessionTime };
+                }
+            } catch {}
+        }
+
         if (!activeSessionId) {
             return errorResponse(PARAMETERS);
         }
 
-        const result = await fetchAttendance(activeSessionId);
+        let result = await fetchAttendance(activeSessionId);
+
+        if (!result?.attendance && user?.portal_password) {
+            try {
+                const password = String(decryptData(user.portal_password));
+                const renewRes = await handleUserSession({ username: auth.payload.username, password, requireFresh: true });
+                if (renewRes.success && renewRes.sessionId) {
+                    activeSessionId = renewRes.sessionId;
+                    renewedSession = { sessionId: renewRes.sessionId, sessionTime: renewRes.sessionTime };
+                    result = await fetchAttendance(activeSessionId);
+                }
+            } catch {}
+        }
 
         if (!result?.attendance) {
             return errorResponse(INVALID_CREDENTIALS, {});
@@ -51,7 +76,8 @@ export async function POST(req: NextRequest) {
             attendance: {
                 data: result.attendance,
                 last_fetched: getFullDateAndTime()
-            }
+            },
+            ...(renewedSession ? { renewedSession } : {}),
         });
     } catch (err) {
         console.log("Error From /api/srmapi/attendance/details:- ", err);

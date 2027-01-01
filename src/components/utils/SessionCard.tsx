@@ -32,7 +32,7 @@ const SessionCard = () => {
         toast({ 
           variant: "destructive", 
           title: "Password Required", 
-          description: "Enter your SRM portal password to renew the 15-minute connection." 
+          description: "Enter your SRM portal password to reconnect automatically." 
         });
       }
     } catch (err: any) {

@@ -5,6 +5,7 @@ import API from "@/lib/api/axiosClient";
 import { useToast } from "@/hooks/utils/useToast";
 import { cn } from "@/shared/utils/functions";
 import { Button } from "@/components/ui/button";
+import { useLocalStorageContext } from "@/context/LocalStorageContext";
 import SessionCard from "@/components/utils/SessionCard";
 
 interface AttendanceItem {
@@ -23,18 +24,25 @@ type AttendanceCheckCardProps = {
 
 export default function AttendanceCheckCard({ sessionValid, sessionId, refreshKey = 0 }: AttendanceCheckCardProps) {
   const { toast } = useToast();
+  const { updateActiveAccount } = useLocalStorageContext();
   const [data, setData] = useState<AttendanceItem[]>([]);
   const [lastFetched, setLastFetched] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
   const fetchAttendance = async () => {
-    if (!sessionValid || !sessionId) return;
+    if (!sessionValid) return;
     setIsLoading(true);
     setError("");
     try {
       const res = await API.post("/srmapi/attendance/details", { sessionId });
       if (!res.data.success) throw new Error(res.data.message || "Failed to fetch attendance");
+      if (res.data.renewedSession?.sessionId) {
+        updateActiveAccount({
+          sessionId: res.data.renewedSession.sessionId,
+          sessionTime: res.data.renewedSession.sessionTime,
+        });
+      }
       setData(res.data.attendance?.data || []);
       setLastFetched(res.data.attendance?.last_fetched || new Date().toLocaleString());
     } catch (err: any) {
@@ -49,7 +57,8 @@ export default function AttendanceCheckCard({ sessionValid, sessionId, refreshKe
   useEffect(() => {
     if (sessionValid) fetchAttendance();
     else { setData([]); setLastFetched(""); setError(""); }
-  }, [sessionValid, sessionId, refreshKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionValid, refreshKey]);
 
   const isPresent = (status: string) => status.toUpperCase() === "P";
 

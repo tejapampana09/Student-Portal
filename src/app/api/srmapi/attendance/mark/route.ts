@@ -79,6 +79,7 @@ export async function POST(req: NextRequest) {
         }
 
         let activeSessionId = sessionid;
+        let renewedSession: { sessionId: string; sessionTime: string } | null = null;
 
         // If session ID is missing or blank, attempt to retrieve or initiate via stored credentials
         if (!activeSessionId && userDoc?.portal_password) {
@@ -87,6 +88,7 @@ export async function POST(req: NextRequest) {
                 const initRes = await handleUserSession({ username: targetUsername, password });
                 if (initRes.success && initRes.sessionId) {
                     activeSessionId = initRes.sessionId;
+                    renewedSession = { sessionId: initRes.sessionId, sessionTime: initRes.sessionTime };
                 }
             } catch (initErr) {
                 console.warn("[Attendance Mark] Auto session creation failed:", initErr);
@@ -94,20 +96,19 @@ export async function POST(req: NextRequest) {
         }
 
         if (!activeSessionId) {
-            return errorResponse("Active SRM session required. Please initiate or refresh session.", {}, 400);
+            return errorResponse("Could not connect automatically. Please try again.", {}, 400);
         }
 
         let { text, responseData, isSessionExpired } = await postAttendance(code, activeSessionId);
-        let renewedSession: { sessionId: string; sessionTime: string } | null = null;
 
-        // If session expired on SRM server, attempt auto-renewal once and retry submission
+        // If session expired on SRM server, force a fresh login once and retry submission transparently
         if (isSessionExpired && userDoc?.portal_password) {
-            console.log(`[Attendance Mark] Session expired on SRM for ${targetUsername}. Attempting automatic renewal...`);
+            console.log(`[Attendance Mark] Session expired on SRM for ${targetUsername}. Auto-reconnecting with fresh session...`);
             try {
                 const password = String(decryptData(userDoc.portal_password));
-                const renewRes = await handleUserSession({ username: targetUsername, password });
+                const renewRes = await handleUserSession({ username: targetUsername, password, requireFresh: true });
                 if (renewRes.success && renewRes.sessionId) {
-                    console.log(`[Attendance Mark] Successfully renewed session for ${targetUsername}. Retrying attendance submission...`);
+                    console.log(`[Attendance Mark] Fresh session acquired for ${targetUsername}. Retrying submission...`);
                     activeSessionId = renewRes.sessionId;
                     renewedSession = { sessionId: renewRes.sessionId, sessionTime: renewRes.sessionTime };
                     const retryResult = await postAttendance(code, activeSessionId);
@@ -121,7 +122,7 @@ export async function POST(req: NextRequest) {
         }
 
         if (isSessionExpired) {
-            return errorResponse("Session expired. Please click Refresh Sessions and try again.", {}, 401);
+            return errorResponse("Could not reconnect automatically. Please try again.", {}, 401);
         }
 
         if (responseData?.resultstatus === "1") {

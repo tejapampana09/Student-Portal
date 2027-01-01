@@ -1,27 +1,16 @@
-"use client"
-import { useEffect } from "react"
-import { useState } from "react"
-import { isSessionValid } from "@/shared/utils/functions"
-import { useLocalStorageContext } from "@/context/LocalStorageContext"
+"use client";
+import { useLocalStorageContext } from "@/context/LocalStorageContext";
 
 export const useSessionValidator = () => {
     const { profile } = useLocalStorageContext();
 
     const sessionId = profile?.sessionId || "";
-    const sessionTime = profile?.sessionTime;
+    const hasAccount = Boolean(
+        sessionId ||
+        profile?.accessToken ||
+        profile?.activeAccountId ||
+        (Array.isArray(profile?.accounts) && profile.accounts.length > 0)
+    );
 
-    const [sessionValid, setSessionValid] = useState(false);
-
-    useEffect(() => {
-        if (!sessionId || !sessionTime) {
-            setSessionValid(false);
-            return;
-        }
-        const check = () => setSessionValid(isSessionValid(sessionTime));
-        check()
-        const id = setInterval(check, 30_000);
-        return () => clearInterval(id);
-    }, [sessionId, sessionTime]);
-
-    return { sessionValid, sessionId }
-}
+    return { sessionValid: hasAccount, sessionId };
+};

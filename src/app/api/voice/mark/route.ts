@@ -131,7 +131,23 @@ async function executeVoiceAttendance(username: string, code: string) {
       }, { status: 500 });
     }
 
-    const { responseData, isSessionExpired } = await postAttendance(code, sessionRes.sessionId);
+    let { responseData, isSessionExpired } = await postAttendance(code, sessionRes.sessionId);
+    if (isSessionExpired) {
+      const freshRes = await handleUserSession({ username, password, requireFresh: true });
+      if (freshRes.success && freshRes.sessionId) {
+        const retryRes = await postAttendance(code, freshRes.sessionId);
+        responseData = retryRes.responseData;
+        isSessionExpired = retryRes.isSessionExpired;
+      }
+    }
+    if (isSessionExpired) {
+      return NextResponse.json({
+        success: false,
+        code,
+        message: "Could not reconnect automatically. Please try again.",
+        spokenText: "Could not reconnect to the portal right now. Please try again.",
+      }, { status: 401 });
+    }
 
     if (responseData?.resultstatus === "1") {
       return NextResponse.json({

@@ -1,17 +1,16 @@
-import { login } from '../../auth/login';
-import { post } from '../../client';
+import { accountPool, post } from '../../client';
 import { PortalError } from '../../http/errors';
-import { send } from '../../http/send';
 import { readCodeReply, submitAttendanceCode, submitAttendanceCodeForAccount } from '../attendanceCode';
 import { buildFeedback, checkComment, parseFeedbackPage, RATINGS, readFeedbackReply, submitFeedback } from '../feedback';
 
-jest.mock('../../client', () => ({ post: jest.fn() }));
-jest.mock('../../auth/login', () => ({ login: jest.fn() }));
-jest.mock('../../http/send', () => ({ send: jest.fn() }));
+jest.mock('../../client', () => ({
+  post: jest.fn(),
+  session: { prewarm: jest.fn() },
+  accountPool: { request: jest.fn(), prewarmAll: jest.fn() },
+}));
 
 const mockPost = jest.mocked(post);
-const mockLogin = jest.mocked(login);
-const mockSend = jest.mocked(send);
+const mockPoolRequest = jest.mocked(accountPool.request);
 const LIST = '<input id="feedbacktype" value="2"><input id="mcontroller" value="7"><table><tr><td class="clsSubject" id="101">CSE 201 Data Structures<font>Dr. Example</font></td></tr><tr><td class="clsSubject" id="102">MAT 112 Algebra</td></tr></table>';
 const options = (question: string) => RATINGS.map(({ value }) => `<input class="answers" type="radio" id="${question}-${value}" answervalue="${value}" quesid="${question}" partid="1">`).join('');
 const FORM = `<input id="hdnControllerId" value="7"><table><tr class="clsquestions" id="11_1"><td>${options('11')}</td></tr><tr class="clsquestions" id="12_2"><td>${options('12')}</td></tr><tr class="clsquestions" itemid="13_3"><td><textarea quesid="13" partid="6"></textarea></td></tr></table>`;
@@ -20,8 +19,7 @@ const COMMENT = 'Clear classes & good notes';
 
 beforeEach(() => {
   mockPost.mockReset();
-  mockLogin.mockReset();
-  mockSend.mockReset();
+  mockPoolRequest.mockReset();
 });
 
 describe('attendance code', () => {
@@ -42,15 +40,16 @@ describe('attendance code', () => {
   it('never repeats a code by itself after a connection problem', async () => {
     mockPost.mockResolvedValue('{"resultstatus":"1"}');
     await submitAttendanceCode('ABC1234');
-    expect(mockPost).toHaveBeenCalledWith(expect.any(String), { acode: 'ABC1234', dynamiclatdata: 0, dynamiclonxdata: 0, ids: 1 }, { retry: false });
+    expect(mockPost).toHaveBeenCalledWith(expect.any(String), { acode: 'ABC1234', dynamiclatdata: 0, dynamiclonxdata: 0, ids: 1 }, { retry: false, timeout: 12000 });
   });
 
-  it('submits for an additional saved account using an isolated login session', async () => {
-    mockLogin.mockResolvedValue('JSESS-OTHER');
-    mockSend.mockResolvedValue({ status: 200, url: 'https://student.srmap.edu.in', text: '{"resultstatus":"1","result":""}', bytes: null, contentType: 'application/json' });
+  it('submits for an additional saved account through the warm session pool', async () => {
+    mockPoolRequest.mockResolvedValue({ status: 200, url: 'https://student.srmap.edu.in', text: '{"resultstatus":"1","result":""}', bytes: null, contentType: 'application/json' });
     const outcome = await submitAttendanceCodeForAccount({ username: 'AP24110010002', password: 'secret' }, 'A123456');
-    expect(mockLogin).toHaveBeenCalledWith('AP24110010002', 'secret');
-    expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', sessionId: 'JSESS-OTHER', body: expect.stringContaining('acode=A123456') }));
+    expect(mockPoolRequest).toHaveBeenCalledWith(
+      { username: 'AP24110010002', password: 'secret' },
+      expect.objectContaining({ method: 'POST', retry: false, timeout: 12000, body: expect.stringContaining('acode=A123456') })
+    );
     expect(outcome.status).toBe('captured');
   });
 });
