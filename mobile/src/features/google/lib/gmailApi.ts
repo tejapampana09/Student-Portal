@@ -240,7 +240,11 @@ export function injectInlineImages(
   return { html: replaced, unusedImages };
 }
 
-export function buildEmailHtmlDocument(detail: MobileEmailDetail, isDark: boolean): string {
+export function buildEmailHtmlDocument(
+  detail: MobileEmailDetail,
+  isDark: boolean,
+  highlightText = ''
+): string {
   const hasHtml = !!detail.html.trim();
   const baseBody = hasHtml
     ? sanitizeEmailHtml(detail.html)
@@ -265,6 +269,10 @@ export function buildEmailHtmlDocument(detail: MobileEmailDetail, isDark: boolea
   const surfaceBg = hasHtml ? '#FFFFFF' : bg;
   const surfaceFg = hasHtml ? '#1E293B' : fg;
   const surfaceLink = hasHtml ? '#2563EB' : link;
+  const needle = highlightText.trim();
+  const highlightScript = needle.length >= 5
+    ? `<script>(function(){try{var q=${JSON.stringify(needle)}.toLowerCase();var w=document.createTreeWalker(document.querySelector('.email-shell'),NodeFilter.SHOW_TEXT,null);var nodes=[];var n;while((n=w.nextNode())){if(n.nodeValue&&n.nodeValue.toLowerCase().indexOf(q)>=0)nodes.push(n);}var first=null;var count=0;nodes.forEach(function(node){var text=node.nodeValue;var lower=text.toLowerCase();var idx=0;var frag=document.createDocumentFragment();var found;while((found=lower.indexOf(q,idx))>=0){if(found>idx)frag.appendChild(document.createTextNode(text.slice(idx,found)));var m=document.createElement('mark');m.className='roll-mark';m.textContent=text.slice(found,found+q.length);frag.appendChild(m);if(!first)first=m;count++;idx=found+q.length;}if(idx<text.length)frag.appendChild(document.createTextNode(text.slice(idx)));node.parentNode.replaceChild(frag,node);});if(count>0&&first){var banner=document.createElement('div');banner.className='roll-banner';banner.textContent='Found '+${JSON.stringify(needle)}+' ('+count+' match'+(count===1?'':'es')+') — jumped to first';document.body.insertBefore(banner,document.body.firstChild);setTimeout(function(){first.scrollIntoView({behavior:'smooth',block:'center'});},150);}}catch(e){}})();</script>`
+    : '';
 
   return `<!DOCTYPE html>
 <html>
@@ -302,6 +310,8 @@ export function buildEmailHtmlDocument(detail: MobileEmailDetail, isDark: boolea
     opacity: 0.85;
   }
   .plain-body strong { font-weight: 700; }
+  .roll-mark { background: #FDE047; color: #0F172A; font-weight: 700; padding: 1px 3px; border-radius: 4px; }
+  .roll-banner { background: #FEF3C7; color: #92400E; font-size: 12px; font-weight: 700; padding: 8px 12px; border-bottom: 1px solid #FDE68A; position: sticky; top: 0; z-index: 9; }
   .inline-gallery {
     margin-top: 14px;
     display: flex;
@@ -328,6 +338,7 @@ export function buildEmailHtmlDocument(detail: MobileEmailDetail, isDark: boolea
     ${withCids}
     ${galleryHtml}
   </div>
+  ${highlightScript}
 </body>
 </html>`;
 }

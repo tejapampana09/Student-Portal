@@ -7,9 +7,12 @@ import { AccountsDialog, PasswordDialog } from '@/features/account';
 import { getHolidayForDate } from '@/features/calendar';
 import {
   cancelDueDateReminders,
+  getConnectedGoogleProfile,
+  loadClassroomCache,
   registerBackgroundClassroomTask,
   unregisterBackgroundClassroomTask,
 } from '@/features/google';
+import { cancelMorningBriefing, syncMorningBriefing } from '@/features/home';
 import { cancelMessReminders, syncMessReminders } from '@/features/mess';
 import { buildWidgetSnapshot } from '@/features/navigation';
 import { cancelClassReminders, getRemindersEnabled, saveRemindersEnabled, syncClassReminders } from '@/features/profile';
@@ -21,13 +24,13 @@ import { clearHistory } from '@/records/history';
 import { clearRecords, useRecord } from '@/records/records';
 import { APP_NAME, APP_VERSION, SUPPORT_EMAIL } from '@/shared/config/app';
 import { pushWidgetSnapshot } from '@/shared/lib/homeWidget';
-import { setAndroidAlarm } from '@/shared/lib/quickTools';
+import { hasCodeListenerPermission, openCodeListenerSettings, setAndroidAlarm, setCodeListenerEnabled } from '@/shared/lib/quickTools';
 import { createStyles } from '@/shared/lib/scale';
 import { useStore } from '@/shared/lib/store';
 import { Chips } from '@/shared/ui/Chips';
 import { Dialog } from '@/shared/ui/Dialog';
 import { Text } from '@/shared/ui/Text';
-import { AlarmClock, Bell, BellRing, CalendarClock, ChevronRight, Download, Fingerprint, GraduationCap, LogOut, RefreshCw, ShieldAlert, Smartphone, Trash2, User, Utensils, VolumeX } from '@/shared/ui/icons';
+import { AlarmClock, Bell, BellRing, CalendarClock, ChevronRight, Download, Fingerprint, GraduationCap, LogOut, MessageCircleCode, RefreshCw, ShieldAlert, Smartphone, Sun, Trash2, User, Utensils, VolumeX } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 import { useChromePadding } from '@/shared/ui/theme';
 import { setPreferences, usePreferences, type StartPage } from '@/storage/preferences';
@@ -56,7 +59,7 @@ export function SettingsScreen() {
   const router = useRouter();
   const chrome = useChromePadding();
   const { account } = useStore(session.state);
-  const { startPage, attendanceAlerts, classroomAlerts, dueAlerts, messAlerts, classDnd, timetableAlerts, biometricLock, shakeToCapture, alarmLeadMinutes } = usePreferences();
+  const { startPage, attendanceAlerts, classroomAlerts, dueAlerts, messAlerts, morningBriefing, whatsappCodeAction, classDnd, timetableAlerts, biometricLock, shakeToCapture, alarmLeadMinutes } = usePreferences();
   const { value: schedule } = useRecord('schedule');
   const { value: attendance } = useRecord('attendance');
   const alarmPlan = planTomorrowAlarm(schedule, alarmLeadMinutes);
@@ -69,6 +72,7 @@ export function SettingsScreen() {
   const [reminders, setReminders] = useState(() => getRemindersEnabled(account));
   const [togglingReminders, setTogglingReminders] = useState(false);
   const [togglingMess, setTogglingMess] = useState(false);
+  const [togglingBriefing, setTogglingBriefing] = useState(false);
   const [togglingDnd, setTogglingDnd] = useState(false);
   const [togglingBiometric, setTogglingBiometric] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -201,6 +205,57 @@ export function SettingsScreen() {
       toast.error(failure instanceof Error ? failure.message : 'Could not update Auto-Silent.');
     } finally {
       setTogglingDnd(false);
+    }
+  };
+
+  const toggleMorningBriefing = async (next: boolean) => {
+    if (togglingBriefing) return;
+    setTogglingBriefing(true);
+    try {
+      if (next) {
+        const email = getConnectedGoogleProfile()?.email ?? '';
+        const courses = loadClassroomCache(email)?.courses ?? [];
+        const count = await syncMorningBriefing({
+          schedule,
+          attendance,
+          courses,
+          requestPermission: true,
+          force: true,
+        });
+        setPreferences({ morningBriefing: true });
+        toast.success(
+          count > 0
+            ? `Scheduled ${count} 8:00 AM morning briefing${count === 1 ? '' : 's'}.`
+            : 'Morning briefing enabled!'
+        );
+      } else {
+        await cancelMorningBriefing();
+        setPreferences({ morningBriefing: false });
+        toast.info('Morning briefing turned off.');
+      }
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : 'Could not update morning briefing.');
+    } finally {
+      setTogglingBriefing(false);
+    }
+  };
+
+  const toggleWhatsappCodeAction = async (next: boolean) => {
+    if (next) {
+      const granted = await hasCodeListenerPermission();
+      if (!granted) {
+        openCodeListenerSettings();
+        toast.info('Enable Student Portal Code Reader in Notification Access, then switch this ON.');
+        return;
+      }
+      if (!(await ensureNotificationPermission())) return;
+      setCodeListenerEnabled(true);
+      setPreferences({ whatsappCodeAction: true });
+      toast.success('WhatsApp/Telegram code Submit button enabled!');
+    } else {
+      setCodeListenerEnabled(false);
+      setPreferences({ whatsappCodeAction: false });
+      toast.info('WhatsApp code notification action turned off.');
     }
   };
 
@@ -421,6 +476,35 @@ export function SettingsScreen() {
             trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
             thumbColor="#FFFFFF"
             accessibilityLabel="Mess meal alerts"
+          />
+        </View>
+        <View style={[styles.actionRow, styles.divider]}>
+          <Sun size={18} color="#F59E0B" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>Morning briefing (8:00 AM)</Text>
+            <Text style={styles.actionSub}>Classes, room, breakfast, dues & low attendance</Text>
+          </View>
+          <Switch
+            value={morningBriefing}
+            onValueChange={value => void toggleMorningBriefing(value)}
+            disabled={togglingBriefing}
+            trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="Morning briefing"
+          />
+        </View>
+        <View style={[styles.actionRow, styles.divider]}>
+          <MessageCircleCode size={18} color="#16A34A" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>WhatsApp code action</Text>
+            <Text style={styles.actionSub}>Show Submit button on WhatsApp/Telegram codes</Text>
+          </View>
+          <Switch
+            value={whatsappCodeAction}
+            onValueChange={value => void toggleWhatsappCodeAction(value)}
+            trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="WhatsApp code action"
           />
         </View>
         <View style={[styles.actionRow, styles.divider]}>

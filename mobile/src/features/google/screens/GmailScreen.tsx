@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { WebView } from 'react-native-webview';
+import { useRecord } from '@/records/records';
 import { saveFileToDownloads } from '@/shared/lib/quickTools';
 import { createStyles } from '@/shared/lib/scale';
 import { Text, TextInput } from '@/shared/ui/Text';
@@ -97,6 +98,7 @@ export function GmailScreen() {
   const chrome = useChromePadding();
   const insets = useSafeAreaInsets();
   const { theme } = usePreferences();
+  const profile = useRecord('profile');
   const isDark = theme === 'dark';
 
   const initialEmail = getConnectedGoogleProfile()?.email ?? '';
@@ -267,8 +269,8 @@ export function GmailScreen() {
 
   const emailHtml = useMemo(() => {
     if (!detail) return '';
-    return buildEmailHtmlDocument(detail, isDark);
-  }, [detail, isDark]);
+    return buildEmailHtmlDocument(detail, isDark, profile.value?.registerNo ?? '');
+  }, [detail, isDark, profile.value?.registerNo]);
 
   const handleWebViewRequest = useCallback((req: { url?: string }) => {
     const url = req.url || '';

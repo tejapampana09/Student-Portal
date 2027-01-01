@@ -1,5 +1,5 @@
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, RefreshControl, ScrollView, type TextInput as NativeTextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, Keyboard, RefreshControl, ScrollView, type TextInput as NativeTextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AddAccountDialog } from '@/features/account';
 import { session } from '@/portal/client';
@@ -8,25 +8,28 @@ import { prewarmAttendanceSessions, submitAttendanceCode, submitAttendanceCodeFo
 import { load, useRecord } from '@/records/records';
 import { MAX_SAVED_ACCOUNTS } from '@/shared/config/app';
 import { track } from '@/shared/lib/analytics';
+import { readClipboardText } from '@/shared/lib/quickTools';
 import { createStyles } from '@/shared/lib/scale';
 import { useStore } from '@/shared/lib/store';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text, TextInput } from '@/shared/ui/Text';
-import { Fingerprint, Plus, Users, X } from '@/shared/ui/icons';
+import { ClipboardPaste, Fingerprint, Plus, Users, X } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 import { UI, useChromePadding } from '@/shared/ui/theme';
 import { getSavedAccounts, sameAccount, type SavedAccount } from '@/storage/vault';
+import { extractAttendanceCode } from '../lib/codeExtract';
 
 type Notice = { good: boolean; text: string };
 type MultiResult = { username: string; success: boolean; message: string };
 
 export function AttendanceCodeScreen() {
   const chrome = useChromePadding();
-  const { autofocus } = useLocalSearchParams<{ autofocus?: string }>();
+  const { autofocus, code: incomingCode } = useLocalSearchParams<{ autofocus?: string; code?: string }>();
   const codeInputRef = useRef<ComponentRef<typeof NativeTextInput> | null>(null);
   const { account: activeAccount } = useStore(session.state);
   const today = useRecord('today');
   const [code, setCode] = useState('');
+  const [clipCode, setClipCode] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>(getSavedAccounts);
@@ -34,6 +37,12 @@ export function AttendanceCodeScreen() {
   const [multiResults, setMultiResults] = useState<MultiResult[]>([]);
   const [addOpen, setAddOpen] = useState(false);
   const records = today.value ?? [];
+
+  const checkClipboard = useCallback(async () => {
+    const raw = await readClipboardText();
+    const detected = extractAttendanceCode(raw, false);
+    setClipCode(detected && detected !== code ? detected : null);
+  }, [code]);
 
   useFocusEffect(
     useCallback(() => {
@@ -48,6 +57,10 @@ export function AttendanceCodeScreen() {
         .filter(acc => !activeAccount || !sameAccount(acc.username, activeAccount))
         .map(({ username, password }) => ({ username, password }));
       prewarmAttendanceSessions(secondaries);
+      void checkClipboard();
+      const sub = AppState.addEventListener('change', state => {
+        if (state === 'active') void checkClipboard();
+      });
       const timer = setInterval(() => {
         const latest = getSavedAccounts();
         const others = latest
@@ -56,11 +69,12 @@ export function AttendanceCodeScreen() {
         prewarmAttendanceSessions(others);
       }, 8 * 60 * 1000);
       return () => {
+        sub.remove();
         clearInterval(timer);
         setNotice(null);
         setMultiResults([]);
       };
-    }, [activeAccount])
+    }, [activeAccount, checkClipboard])
   );
 
   // Auto-hide transient submission status like SRM HRDSystem (6s success, 8s failure).
@@ -82,6 +96,19 @@ export function AttendanceCodeScreen() {
     }, 240);
     return () => clearTimeout(id);
   }, [autofocus]);
+
+  // Pre-fill code when launched from WhatsApp/Telegram notification action button (`Submit XXXX`).
+  useEffect(() => {
+    if (!incomingCode) return;
+    const parsed = extractAttendanceCode(incomingCode, false);
+    if (!parsed) return;
+    const id = setTimeout(() => {
+      setCode(parsed);
+      setClipCode(null);
+      toast.info(`Code ${parsed} ready — tap Mark Attendance!`);
+    }, 80);
+    return () => clearTimeout(id);
+  }, [incomingCode]);
 
   const clearStatus = () => {
     setNotice(null);
@@ -303,7 +330,25 @@ export function AttendanceCodeScreen() {
         ) : null}
 
         <View style={styles.form}>
-          <Text style={styles.fieldLabel}>ATTENDANCE CODE</Text>
+          <View style={styles.labelRow}>
+            <Text style={styles.fieldLabel}>ATTENDANCE CODE</Text>
+            {clipCode ? (
+              <TouchableOpacity
+                style={styles.clipChip}
+                activeOpacity={0.8}
+                onPress={() => {
+                  clearStatus();
+                  setCode(clipCode);
+                  setClipCode(null);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Paste attendance code ${clipCode}`}
+              >
+                <ClipboardPaste size={13} color="#2563EB" />
+                <Text style={styles.clipChipText}>Paste {clipCode}</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
           <TextInput
             ref={codeInputRef}
             style={styles.codeInput}
@@ -427,6 +472,9 @@ const styles = createStyles({
   inviteSub: { fontSize: 10.5, color: '#64748B', marginTop: 1 },
   form: { gap: 12 },
   fieldLabel: { fontSize: 11, fontWeight: '700', color: '#64748B', letterSpacing: 0.9 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  clipChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' },
+  clipChipText: { fontSize: 11.5, fontFamily: 'monospace', fontWeight: '700', color: '#2563EB' },
   codeInput: { height: 60, borderRadius: 18, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#FFFFFF', textAlign: 'center', fontSize: 20, fontWeight: '700', fontFamily: 'monospace', letterSpacing: 6, color: '#0F172A' },
   submitBtn: { height: 52, borderRadius: 18, backgroundColor: '#0F172A', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, shadowColor: '#0F172A', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   busy: { opacity: 0.65 },

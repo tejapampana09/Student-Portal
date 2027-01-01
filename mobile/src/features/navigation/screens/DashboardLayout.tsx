@@ -8,16 +8,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getHolidayForDate } from '@/features/calendar';
 import {
   checkClassroomUpdatesSilently,
+  getConnectedGoogleProfile,
+  loadClassroomCache,
   registerBackgroundClassroomTask,
   unregisterBackgroundClassroomTask,
 } from '@/features/google';
+import { syncMorningBriefing } from '@/features/home';
 import { syncMessReminders } from '@/features/mess';
 import { syncClassDndSchedule } from '@/features/timetable';
 import { session } from '@/portal/client';
 import { useRecord } from '@/records/records';
 import { isTab, TABS, type TabName } from '@/shared/config/tabs';
 import { pushWidgetSnapshot } from '@/shared/lib/homeWidget';
-import { setShakeCaptureEnabled, subscribeShakeCapture } from '@/shared/lib/quickTools';
+import { setCodeListenerEnabled, setShakeCaptureEnabled, subscribeShakeCapture } from '@/shared/lib/quickTools';
 import { createStyles } from '@/shared/lib/scale';
 import { useStore } from '@/shared/lib/store';
 import { BiometricGate } from '@/shared/ui/BiometricGate';
@@ -36,7 +39,18 @@ export function DashboardLayout() {
   const insets = useSafeAreaInsets();
   const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const { account } = useStore(session.state);
-  const { navigation, theme, biometricLock, shakeToCapture, classroomAlerts, dueAlerts, messAlerts, classDnd } = usePreferences();
+  const {
+    navigation,
+    theme,
+    biometricLock,
+    shakeToCapture,
+    classroomAlerts,
+    dueAlerts,
+    messAlerts,
+    morningBriefing,
+    whatsappCodeAction,
+    classDnd,
+  } = usePreferences();
   const schedule = useRecord('schedule');
   const attendance = useRecord('attendance');
   const subjectsRef = useRef(schedule.value?.subjects);
@@ -72,6 +86,11 @@ export function DashboardLayout() {
       setShakeCaptureEnabled(false);
     };
   }, [router, shakeToCapture]);
+
+  // Mirror optional WhatsApp/Telegram notification-listener preference to native SharedPreferences.
+  useEffect(() => {
+    setCodeListenerEnabled(whatsappCodeAction);
+  }, [whatsappCodeAction]);
 
   // Keep Android home screen widget fresh whenever attendance or timetable updates.
   useEffect(() => {
@@ -131,6 +150,29 @@ export function DashboardLayout() {
     };
   }, [messAlerts]);
 
+  // Keep the 8:00 AM IST Morning Briefing rolling 7-day notifications scheduled.
+  useEffect(() => {
+    if (!morningBriefing) return;
+    const run = () => {
+      const email = getConnectedGoogleProfile()?.email ?? '';
+      const courses = loadClassroomCache(email)?.courses ?? [];
+      void syncMorningBriefing({
+        schedule: schedule.value,
+        attendance: attendance.value,
+        courses,
+        requestPermission: false,
+      }).catch(() => {});
+    };
+    const startTimer = setTimeout(run, 6_000);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') run();
+    });
+    return () => {
+      clearTimeout(startTimer);
+      sub.remove();
+    };
+  }, [morningBriefing, schedule.value, attendance.value]);
+
   // Keep holiday-aware Auto-Silent (DND) class alarms synced while enabled.
   useEffect(() => {
     if (!classDnd) return;
@@ -147,11 +189,11 @@ export function DashboardLayout() {
     };
   }, [classDnd, schedule.value]);
 
-  // Route taps on Classroom, Mess, and Timetable local notifications straight to their screens.
+  // Route taps on Classroom, Mess, Timetable, and Morning Briefing notifications straight to their screens.
   useEffect(() => {
     const openFromData = (data: Record<string, unknown> | undefined) => {
       const route = data?.route;
-      if (route === '/classroom' || route === '/mess' || route === '/timetable') {
+      if (route === '/classroom' || route === '/mess' || route === '/timetable' || route === '/home') {
         router.navigate(route as Href);
       }
     };

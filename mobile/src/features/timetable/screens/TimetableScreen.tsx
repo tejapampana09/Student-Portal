@@ -10,11 +10,12 @@ import { useStore } from '@/shared/lib/store';
 import { BottomSheet } from '@/shared/ui/BottomSheet';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text } from '@/shared/ui/Text';
-import { AlarmClock, AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, MapPin } from '@/shared/ui/icons';
+import { AlarmClock, AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, MapPin, Users } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 import { UI, useChromePadding } from '@/shared/ui/theme';
 import { setAndroidAlarm } from '@/shared/lib/quickTools';
 import { usePreferences } from '@/storage/preferences';
+import { FriendsCompareModal } from '../components/FriendsCompareModal';
 import { planTomorrowAlarm } from '../lib/smartAlarm';
 import { DAYS, findDay, SLOTS, todayName } from '../lib/timetable';
 import { dismissTimetableChanges, getSavedTimetableChanges, type TimetableChange } from '@/records/timetableAlerts';
@@ -38,10 +39,12 @@ function formatCountdown(totalSeconds: number): string {
 export function TimetableScreen() {
   const chrome = useChromePadding();
   const { account } = useStore(session.state);
+  const profile = useRecord('profile');
   const schedule = useRecord('schedule');
   const { value: attendance } = useRecord('attendance');
   const { alarmLeadMinutes } = usePreferences();
   const [selected, setSelected] = useState<Selected | null>(null);
+  const [friendsOpen, setFriendsOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [changes, setChanges] = useState<TimetableChange[]>(() => getSavedTimetableChanges(account));
 
@@ -135,15 +138,27 @@ export function TimetableScreen() {
         refreshControl={<RefreshControl refreshing={schedule.loading && !!schedule.value} onRefresh={schedule.refresh} colors={[UI.blue]} progressViewOffset={chrome.paddingTop - 10} />}
       >
         {/* Header */}
-        <View style={styles.headerBlock}>
-          <Text style={styles.title}>Academic Timetable</Text>
-          <Text style={styles.subtitle}>
-            {todayHoliday
-              ? `Holiday · ${todayHoliday.title}`
-              : isWeekend
-                ? 'Weekend — no classes'
-                : `Today is ${currentDay}`}
-          </Text>
+        <View style={styles.headerRow}>
+          <View style={styles.headerBlock}>
+            <Text style={styles.title}>Academic Timetable</Text>
+            <Text style={styles.subtitle}>
+              {todayHoliday
+                ? `Holiday · ${todayHoliday.title}`
+                : isWeekend
+                  ? 'Weekend — no classes'
+                  : `Today is ${currentDay}`}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.friendsBtn}
+            activeOpacity={0.8}
+            onPress={() => setFriendsOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Compare free slots with friends via QR"
+          >
+            <Users size={14} color="#2563EB" />
+            <Text style={styles.friendsBtnText}>Friends QR</Text>
+          </TouchableOpacity>
         </View>
 
         <TouchableOpacity
@@ -341,13 +356,22 @@ export function TimetableScreen() {
           {record ? <AttendanceCard key={record.subject_code} subject={record} /> : <Text style={styles.sheetMeta}>No attendance record was found for this subject.</Text>}
         </View>
       </BottomSheet>
+      <FriendsCompareModal
+        visible={friendsOpen}
+        onClose={() => setFriendsOpen(false)}
+        myName={profile.value?.studentName?.trim().split(/\s+/)[0] || account || 'Me'}
+        myTimetable={timetable}
+      />
     </>
   );
 }
 
 const styles = createStyles({
   content: { paddingHorizontal: 16, gap: 14 },
-  headerBlock: { gap: 2 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  headerBlock: { flex: 1, minWidth: 0, gap: 2 },
+  friendsBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', flexShrink: 0 },
+  friendsBtnText: { fontSize: 11.5, fontWeight: '700', color: '#2563EB' },
   title: { fontSize: 23, fontWeight: '700', color: '#0F172A', letterSpacing: -0.5 },
   subtitle: { fontSize: 12, color: '#64748B', fontWeight: '400' },
   alarmCard: { flexDirection: 'row', alignItems: 'center', gap: 11, borderRadius: 17, borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF', paddingHorizontal: 13, paddingVertical: 12 },

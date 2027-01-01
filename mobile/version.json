@@ -1,14 +1,14 @@
 {
-  "versionCode": 37,
+  "versionCode": 38,
   "versionName": "1.1.1",
   "apkUrl": "https://raw.githubusercontent.com/tejapampana09/Srmapi-Student-UI/main/Srmapi-Student-UI.apk",
-  "sha256": "89f0309b678a55bf75259e3ffa600f1d022cc5e5c182be01532561f5369e8129",
-  "publishedAt": "2027-01-02T03:22:00+05:30",
+  "sha256": "293c21d852a401ed00034c1a42804ca52350b235d9d1f5f8e047e50ec04fe1ab",
+  "publishedAt": "2027-01-02T03:52:00+05:30",
   "changelog": [
-    "True background Classroom checks (Android WorkManager via expo-background-task)",
-    "Global Search bar on Home across Docs, Tasks, Mail, Timetable rooms & Mess",
-    "Upcoming-only assignment dues card on Home + 24h & 2h Android countdown alerts",
-    "Auto-Silent (DND) during classes (skips holidays) + Timetable change diff alerts",
-    "Native Android 'Download complete' notification popup (tap to open saved file)"
+    "8:00 AM Morning Briefing notification (classes, breakfast, dues & low attendance)",
+    "PDF Reader upgrades: Resume Page, In-PDF Search & Star/Bookmarks",
+    "Auto Roll-No. Highlighter inside Classroom PDFs and Gmail circulars",
+    "Friends Free QR Timetable Compare (privacy-safe QR generator + scanner)",
+    "Clipboard code auto-paste + optional WhatsApp/Telegram Submit XXXX notification action"
   ]
 }

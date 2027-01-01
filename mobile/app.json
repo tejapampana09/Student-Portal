@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.srmap.studentportal",
-      "versionCode": 37,
+      "versionCode": 38,
       "allowBackup": false,
       "permissions": [
         "android.permission.INTERNET",
@@ -29,12 +29,14 @@
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.USE_BIOMETRIC",
         "android.permission.ACCESS_NOTIFICATION_POLICY",
+        "android.permission.CAMERA",
         "com.android.permission.SET_ALARM"
       ],
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.RECORD_AUDIO",
         "com.google.android.gms.permission.AD_ID",
         "android.permission.ACCESS_ADSERVICES_AD_ID",
         "android.permission.ACCESS_ADSERVICES_ATTRIBUTION"
@@ -92,7 +94,14 @@
       "./plugins/withHomeWidget",
       "./plugins/withQuickTools",
       "expo-sharing",
-      "expo-background-task"
+      "expo-background-task",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan your friend's timetable QR code",
+          "recordAudioAndroid": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

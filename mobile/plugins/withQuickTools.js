@@ -136,6 +136,8 @@ import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -688,6 +690,59 @@ class PortalToolsModule(private val reactContext: ReactApplicationContext) :
   }
 
   @ReactMethod
+  fun readClipboardText(promise: Promise) {
+    try {
+      val cm = reactContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+      val item = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+      val text = item?.coerceToText(reactContext)?.toString() ?: ""
+      promise.resolve(text)
+    } catch (_: Throwable) {
+      promise.resolve("")
+    }
+  }
+
+  @ReactMethod
+  fun copyTextToClipboard(text: String) {
+    try {
+      val cm = reactContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+      cm.setPrimaryClip(ClipData.newPlainText("Student Portal", text))
+    } catch (_: Throwable) {
+    }
+  }
+
+  @ReactMethod
+  fun hasCodeListenerPermission(promise: Promise) {
+    try {
+      val flat = Settings.Secure.getString(reactContext.contentResolver, "enabled_notification_listeners") ?: ""
+      promise.resolve(flat.contains(reactContext.packageName))
+    } catch (_: Throwable) {
+      promise.resolve(false)
+    }
+  }
+
+  @ReactMethod
+  fun openCodeListenerSettings() {
+    try {
+      val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+      }
+      reactContext.startActivity(intent)
+    } catch (_: Throwable) {
+    }
+  }
+
+  @ReactMethod
+  fun setCodeListenerEnabled(enabled: Boolean) {
+    try {
+      reactContext.getSharedPreferences(CodeNotificationListener.PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(CodeNotificationListener.KEY_ENABLED, enabled)
+        .apply()
+    } catch (_: Throwable) {
+    }
+  }
+
+  @ReactMethod
   fun addListener(eventName: String) {}
 
   @ReactMethod
@@ -760,6 +815,104 @@ class ClassDndReceiver : BroadcastReceiver() {
 }
 `;
 
+const CODE_LISTENER_KT = `package ${PKG}
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
+
+class CodeNotificationListener : NotificationListenerService() {
+  companion object {
+    const val PREFS = "portal_code_listener"
+    const val KEY_ENABLED = "enabled"
+    private val ALLOWED_APPS = setOf(
+      "com.whatsapp",
+      "com.whatsapp.w4b",
+      "org.telegram.messenger",
+      "org.telegram.messenger.web",
+      "org.thunderdog.challegram"
+    )
+    private val EXACT_CODE = Regex("^([A-Za-z][0-9]{3,6})$")
+    private val KEYWORD_CODE = Regex("(?:code|att(?:endance)?|mark|pin|pass)\\\\s*(?:is|[:=-])?\\\\s*([A-Za-z][0-9]{3,6})\\\\b", RegexOption.IGNORE_CASE)
+    private var lastCode = ""
+    private var lastAt = 0L
+  }
+
+  private fun extractCode(raw: String): String? {
+    val text = raw.trim()
+    if (text.isEmpty() || text.length > 400) return null
+    EXACT_CODE.find(text)?.let { return it.groupValues[1].uppercase() }
+    KEYWORD_CODE.find(text)?.let { return it.groupValues[1].uppercase() }
+    return null
+  }
+
+  override fun onNotificationPosted(sbn: StatusBarNotification?) {
+    if (sbn == null) return
+    if (!ALLOWED_APPS.contains(sbn.packageName)) return
+    val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    if (!prefs.getBoolean(KEY_ENABLED, false)) return
+
+    val extras = sbn.notification?.extras ?: return
+    val body = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+      ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+      ?: return
+    val code = extractCode(body) ?: return
+
+    val now = System.currentTimeMillis()
+    if (code == lastCode && now - lastAt < 90_000L) return
+    lastCode = code
+    lastAt = now
+
+    try {
+      val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+      val channelId = "portal-code-detect"
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val ch = NotificationChannel(
+          channelId,
+          "Attendance code alerts",
+          NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+          description = "Quick Submit button when an attendance code arrives in WhatsApp or Telegram"
+        }
+        nm.createNotificationChannel(ch)
+      }
+
+      val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse("studentportal://submit-code?code=" + code)).apply {
+        setPackage(packageName)
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+      }
+      val notifId = 5100 + (code.hashCode() and 0x7FF)
+      val pending = PendingIntent.getActivity(
+        this,
+        notifId,
+        openIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      )
+      val sender = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.take(36) ?: "Message"
+      val notif = NotificationCompat.Builder(this, channelId)
+        .setSmallIcon(android.R.drawable.ic_menu_send)
+        .setContentTitle("Attendance code: " + code)
+        .setContentText("From " + sender + " · Tap Submit to open Capture")
+        .setAutoCancel(true)
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setContentIntent(pending)
+        .addAction(0, "Submit " + code, pending)
+        .build()
+      nm.notify(notifId, notif)
+    } catch (_: Throwable) {
+    }
+  }
+}
+`;
+
 function write(dir, file, content) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, file), content);
@@ -773,6 +926,7 @@ module.exports = function withQuickTools(config) {
     const javaDir = path.join(src, 'java', ...PKG_PATH.split('/'));
     write(javaDir, 'CaptureTileService.kt', TILE_SERVICE_KT);
     write(javaDir, 'ClassDndReceiver.kt', DND_RECEIVER_KT);
+    write(javaDir, 'CodeNotificationListener.kt', CODE_LISTENER_KT);
     write(javaDir, 'PortalToolsModule.kt', MODULE_KT);
     write(javaDir, 'PortalToolsPackage.kt', PACKAGE_KT);
     return result;
@@ -822,6 +976,23 @@ module.exports = function withQuickTools(config) {
         'intent-filter': [
           {
             action: [{ $: { 'android:name': 'android.service.quicksettings.action.QS_TILE' } }],
+          },
+        ],
+      });
+    }
+
+    const listenerSvc = '.CodeNotificationListener';
+    if (!app.service.some(item => item.$ && item.$['android:name'] === listenerSvc)) {
+      app.service.push({
+        $: {
+          'android:name': listenerSvc,
+          'android:exported': 'true',
+          'android:label': 'Student Portal Code Reader',
+          'android:permission': 'android.permission.BIND_NOTIFICATION_LISTENER_SERVICE',
+        },
+        'intent-filter': [
+          {
+            action: [{ $: { 'android:name': 'android.service.notification.NotificationListenerService' } }],
           },
         ],
       });

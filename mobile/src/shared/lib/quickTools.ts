@@ -121,3 +121,48 @@ export async function clearClassDndWindows(): Promise<void> {
   if (!mod?.clearClassDndWindows) return;
   await mod.clearClassDndWindows();
 }
+
+export async function readClipboardText(): Promise<string> {
+  if (Platform.OS !== 'android') return '';
+  const mod = NativeModules.PortalTools;
+  if (!mod?.readClipboardText) return '';
+  try {
+    const val = await mod.readClipboardText();
+    return typeof val === 'string' ? val : '';
+  } catch {
+    return '';
+  }
+}
+
+export function copyTextToClipboard(text: string): boolean {
+  if (Platform.OS !== 'android') return false;
+  const mod = NativeModules.PortalTools;
+  if (!mod?.copyTextToClipboard) return false;
+  try {
+    mod.copyTextToClipboard(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function hasCodeListenerPermission(): Promise<boolean> {
+  if (Platform.OS !== 'android') return false;
+  const mod = NativeModules.PortalTools;
+  if (!mod?.hasCodeListenerPermission) return false;
+  return Boolean(await mod.hasCodeListenerPermission());
+}
+
+export function openCodeListenerSettings(): void {
+  if (Platform.OS !== 'android') return;
+  NativeModules.PortalTools?.openCodeListenerSettings?.();
+}
+
+export function setCodeListenerEnabled(enabled: boolean): void {
+  if (Platform.OS !== 'android') return;
+  try {
+    NativeModules.PortalTools?.setCodeListenerEnabled?.(enabled);
+  } catch {
+    // Ignore when unavailable.
+  }
+}
