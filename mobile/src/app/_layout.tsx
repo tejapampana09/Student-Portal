@@ -17,6 +17,7 @@ import { startAnalytics, trackScreen } from '@/shared/lib/analytics';
 import { useStore } from '@/shared/lib/store';
 import { PortalIntro } from '@/features/intro/components/PortalIntro';
 import { UpdatePromptHost } from '@/features/updates';
+import '@/features/google/lib/backgroundClassroomTask';
 import { ToastHost } from '@/shared/ui/toast';
 import { usePreferences } from '@/storage/preferences';
 

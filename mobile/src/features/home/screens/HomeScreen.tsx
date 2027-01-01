@@ -7,13 +7,14 @@ import { reload, useRecord } from '@/records/records';
 import { describeAge } from '@/shared/lib/dates';
 import { createStyles } from '@/shared/lib/scale';
 import { Text } from '@/shared/ui/Text';
-import { ArrowRight, CalendarDays, Check, ChevronRight, MapPin, Play, Sparkles } from '@/shared/ui/icons';
+import { ArrowRight, CalendarDays, Check, ChevronRight, MapPin, Play, Search, Sparkles } from '@/shared/ui/icons';
 import { UI, useChromePadding } from '@/shared/ui/theme';
 import { SLOTS } from '@/features/timetable';
 import { getHolidayForDate, getNextHoliday } from '@/features/calendar';
 import { MessPreview } from '@/features/mess';
-import { GmailPreview } from '@/features/google';
+import { GmailPreview, UpcomingDuesCard } from '@/features/google';
 import { buildWrappedStats, WrappedStoryModal } from '@/features/wrapped';
+import { GlobalSearchModal } from '../components/GlobalSearchModal';
 import { campusArt } from '../../../../../src/shared/campus/art';
 import { attendanceSummary, homeDay } from '../../../../../src/shared/campus/home';
 import { clock } from '../../../../../src/shared/campus/time';
@@ -88,6 +89,7 @@ export function HomeScreen() {
   const results = useRecord('results');
   const marks = useRecord('marks');
   const [wrappedOpen, setWrappedOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const now = useCampusNow();
   const today = homeDay(now, schedule.value?.timetable ?? [], SLOTS, parsePeriod, getHolidayForDate);
   const { next, periods } = today;
@@ -118,6 +120,18 @@ export function HomeScreen() {
             {today.greeting}, {firstName}<Text style={styles.period}>.</Text>
           </Text>
         </View>
+        <TouchableOpacity
+          style={styles.searchTrigger}
+          activeOpacity={0.82}
+          onPress={() => setSearchOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Search docs, mails, rooms, mess"
+        >
+          <Search size={16} color={UI.muted} />
+          <Text style={styles.searchPlaceholder} numberOfLines={1}>
+            Search docs, mails, rooms, mess…
+          </Text>
+        </TouchableOpacity>
         <DayCard today={today} title={next ? nameFor(next.code) : today.title} />
 
         <View style={[styles.panel, styles.stats]}>
@@ -157,6 +171,8 @@ export function HomeScreen() {
             ))}
           </View>
         )}
+
+        <UpcomingDuesCard subjects={schedule.value?.subjects} attendance={attendance.value} now={now} />
 
         <GmailPreview />
 
@@ -200,6 +216,7 @@ export function HomeScreen() {
         </TouchableOpacity>
       </ScrollView>
       <WrappedStoryModal visible={wrappedOpen} stats={wrappedStats} onClose={() => setWrappedOpen(false)} />
+      <GlobalSearchModal visible={searchOpen} onClose={() => setSearchOpen(false)} schedule={schedule.value} />
     </>
   );
 }
@@ -209,6 +226,8 @@ const styles = createStyles({
   date: { fontSize: 11, letterSpacing: 1.25, color: UI.muted, fontWeight: '600' },
   greeting: { color: UI.ink, fontSize: 25, fontWeight: '700', lineHeight: 33, letterSpacing: -0.85 },
   period: { color: UI.blue, fontWeight: '700' },
+  searchTrigger: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: UI.surface, borderWidth: 1, borderColor: UI.border, borderRadius: 15, paddingHorizontal: 13, height: 42 },
+  searchPlaceholder: { flex: 1, fontSize: 13, color: UI.muted, fontWeight: '500' },
   hero: { backgroundColor: '#1F43AD', borderRadius: 24, overflow: 'hidden', justifyContent: 'center', minHeight: 172 },
   art: { position: 'absolute', right: 0, bottom: 0, width: '49%', maxWidth: 255, aspectRatio: 260 / 210 },
   heroBody: { width: '64%', paddingLeft: 19, paddingVertical: 18, gap: 4 },

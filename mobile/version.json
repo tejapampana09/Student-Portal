@@ -1,13 +1,14 @@
 {
-  "versionCode": 36,
+  "versionCode": 37,
   "versionName": "1.1.1",
   "apkUrl": "https://raw.githubusercontent.com/tejapampana09/Srmapi-Student-UI/main/Srmapi-Student-UI.apk",
-  "sha256": "ae7231ecaff8f200648f32e312490fd09d9d69bf23a7292eb86e0afda53e7fef",
-  "publishedAt": "2027-01-02T03:04:00+05:30",
+  "sha256": "89f0309b678a55bf75259e3ffa600f1d022cc5e5c182be01532561f5369e8129",
+  "publishedAt": "2027-01-02T03:22:00+05:30",
   "changelog": [
-    "Instant disk caching + incremental delta sync for Gmail and Classroom (shows 'Synced Xm ago')",
-    "Classroom update notification alerts for new posts, assignments & materials",
-    "South Mess meal-start notifications with today's dishes (Settings toggle)",
-    "Direct download straight into Downloads/Student Portal in File Explorer (no Share sheet)"
+    "True background Classroom checks (Android WorkManager via expo-background-task)",
+    "Global Search bar on Home across Docs, Tasks, Mail, Timetable rooms & Mess",
+    "Upcoming-only assignment dues card on Home + 24h & 2h Android countdown alerts",
+    "Auto-Silent (DND) during classes (skips holidays) + Timetable change diff alerts",
+    "Native Android 'Download complete' notification popup (tap to open saved file)"
   ]
 }

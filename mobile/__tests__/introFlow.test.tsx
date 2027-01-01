@@ -22,6 +22,7 @@ jest.mock('@/storage/preferences', () => ({ usePreferences: () => ({ theme: 'dar
 jest.mock('@/shared/lib/analytics', () => ({ startAnalytics: jest.fn(), trackScreen: jest.fn() }));
 jest.mock('@/shared/ui/toast', () => ({ ToastHost: () => null }));
 jest.mock('@/features/updates', () => ({ UpdatePromptHost: () => null }));
+jest.mock('@/features/google/lib/backgroundClassroomTask', () => ({}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 32, bottom: 16, left: 0, right: 0 }),
 }));

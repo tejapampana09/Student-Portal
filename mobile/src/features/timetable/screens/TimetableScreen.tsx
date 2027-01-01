@@ -2,19 +2,22 @@ import { useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, TouchableOpacity, View } from 'react-native';
 import { AttendanceCard, findMatchingSubject, toAttendanceShape } from '@/features/attendance';
 import { getHolidayForDate, weekDateForDayIndex } from '@/features/calendar';
+import { session } from '@/portal/client';
 import { parsePeriod } from '@/portal/period';
 import { useRecord } from '@/records/records';
 import { createStyles } from '@/shared/lib/scale';
+import { useStore } from '@/shared/lib/store';
 import { BottomSheet } from '@/shared/ui/BottomSheet';
 import { RecordNote } from '@/shared/ui/RecordNote';
 import { Text } from '@/shared/ui/Text';
-import { AlarmClock, CalendarDays, ChevronLeft, ChevronRight, MapPin } from '@/shared/ui/icons';
+import { AlarmClock, AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, MapPin } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 import { UI, useChromePadding } from '@/shared/ui/theme';
 import { setAndroidAlarm } from '@/shared/lib/quickTools';
 import { usePreferences } from '@/storage/preferences';
 import { planTomorrowAlarm } from '../lib/smartAlarm';
 import { DAYS, findDay, SLOTS, todayName } from '../lib/timetable';
+import { dismissTimetableChanges, getSavedTimetableChanges, type TimetableChange } from '@/records/timetableAlerts';
 
 type Selected = { code: string; name: string; venue: string; day: string; slot: string };
 
@@ -34,11 +37,20 @@ function formatCountdown(totalSeconds: number): string {
 
 export function TimetableScreen() {
   const chrome = useChromePadding();
+  const { account } = useStore(session.state);
   const schedule = useRecord('schedule');
   const { value: attendance } = useRecord('attendance');
   const { alarmLeadMinutes } = usePreferences();
   const [selected, setSelected] = useState<Selected | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [changes, setChanges] = useState<TimetableChange[]>(() => getSavedTimetableChanges(account));
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setChanges(getSavedTimetableChanges(account));
+    }, 0);
+    return () => clearTimeout(id);
+  }, [account, schedule.savedAt]);
 
   const now = new Date(nowMs);
   const todayJs = now.getDay();
@@ -155,6 +167,31 @@ export function TimetableScreen() {
             </View>
           ) : null}
         </TouchableOpacity>
+
+        {changes.length > 0 ? (
+          <View style={styles.diffCard}>
+            <View style={styles.diffHead}>
+              <AlertTriangle size={16} color="#B45309" />
+              <Text style={styles.diffTitle}>
+                Timetable changed ({changes.length})
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  dismissTimetableChanges(account);
+                  setChanges([]);
+                }}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss timetable changes"
+              >
+                <Text style={styles.diffDismiss}>Dismiss</Text>
+              </TouchableOpacity>
+            </View>
+            {changes.slice(0, 4).map(item => (
+              <Text key={item.id} style={styles.diffLine}>• {item.summary}</Text>
+            ))}
+          </View>
+        ) : null}
 
         <RecordNote empty={!timetable.length} loading={schedule.loading} error={schedule.error} emptyText="No timetable is available yet." onRetry={schedule.refresh} />
 
@@ -322,6 +359,11 @@ const styles = createStyles({
   alarmSub: { fontSize: 11.5, fontWeight: '500', color: '#475569', lineHeight: 16 },
   alarmPill: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999, backgroundColor: '#2563EB' },
   alarmPillText: { fontSize: 11.5, fontWeight: '700', color: '#FFFFFF' },
+  diffCard: { borderRadius: 16, borderWidth: 1, borderColor: '#FDE68A', backgroundColor: '#FFFBEB', paddingHorizontal: 13, paddingVertical: 11, gap: 4 },
+  diffHead: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 2 },
+  diffTitle: { flex: 1, fontSize: 13, fontWeight: '700', color: '#92400E' },
+  diffDismiss: { fontSize: 11.5, fontWeight: '700', color: '#B45309' },
+  diffLine: { fontSize: 11.5, fontWeight: '500', color: '#78350F', lineHeight: 16 },
   liveCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)', backgroundColor: 'rgba(16,185,129,0.10)', paddingHorizontal: 14, paddingVertical: 12 },
   liveLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#10B981' },

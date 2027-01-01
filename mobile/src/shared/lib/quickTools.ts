@@ -90,3 +90,34 @@ export async function saveFileToDownloads(
   if (!mod?.saveFileToDownloads) return null;
   return (await mod.saveFileToDownloads(sourceUri, fileName, mimeType || 'application/octet-stream')) as SavedDownloadResult;
 }
+
+export interface ClassDndWindow {
+  start: number;
+  end: number;
+}
+
+export async function hasDndPermission(): Promise<boolean> {
+  if (Platform.OS !== 'android') return false;
+  const mod = NativeModules.PortalTools;
+  if (!mod?.hasDndPermission) return false;
+  return Boolean(await mod.hasDndPermission());
+}
+
+export function openDndSettings(): void {
+  if (Platform.OS !== 'android') return;
+  NativeModules.PortalTools?.openDndSettings?.();
+}
+
+export async function syncClassDndWindows(windows: ClassDndWindow[]): Promise<number> {
+  if (Platform.OS !== 'android') return 0;
+  const mod = NativeModules.PortalTools;
+  if (!mod?.syncClassDndWindows) return 0;
+  return Number(await mod.syncClassDndWindows(JSON.stringify(windows)));
+}
+
+export async function clearClassDndWindows(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  const mod = NativeModules.PortalTools;
+  if (!mod?.clearClassDndWindows) return;
+  await mod.clearClassDndWindows();
+}

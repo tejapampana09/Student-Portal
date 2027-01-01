@@ -85,4 +85,7 @@ export { default as Send } from 'lucide-react-native/icons/send';
 export { default as Unlink } from 'lucide-react-native/icons/unlink';
 export { default as Upload } from 'lucide-react-native/icons/upload';
 export { default as Video } from 'lucide-react-native/icons/video';
+export { default as BellRing } from 'lucide-react-native/icons/bell-ring';
+export { default as CalendarClock } from 'lucide-react-native/icons/calendar-clock';
+export { default as VolumeX } from 'lucide-react-native/icons/volume-x';
 export type { LucideIcon } from 'lucide-react-native';

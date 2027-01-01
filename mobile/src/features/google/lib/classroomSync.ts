@@ -3,6 +3,7 @@ import { getPreferences } from '@/storage/preferences';
 import { diffClassroomUpdates, notifyClassroomUpdates } from './classroomAlerts';
 import { fetchClassroomCourseList, fetchClassroomDetailsForCourses } from './classroomApi';
 import { filterCurrentSemesterCourses } from './classroomFilter';
+import { syncDueDateReminders } from './dueReminders';
 import { CLASSROOM_SCOPES, getConnectedGoogleProfile, hasGoogleScopes } from './googleAuth';
 import { loadClassroomCache, saveClassroomCache } from './googleCache';
 
@@ -19,7 +20,7 @@ export async function checkClassroomUpdatesSilently({
   force?: boolean;
 }): Promise<number> {
   if (running) return 0;
-  if (!getPreferences().classroomAlerts) return 0;
+  if (!getPreferences().classroomAlerts && !getPreferences().dueAlerts) return 0;
   if (!hasGoogleScopes(CLASSROOM_SCOPES)) return 0;
 
   const profile = getConnectedGoogleProfile();
@@ -49,9 +50,10 @@ export async function checkClassroomUpdatesSilently({
     const hadBaseline = !!cached && cached.seenIds.length > 0;
     const { alerts, nextSeenIds } = diffClassroomUpdates(hadBaseline, refreshed, cached?.seenIds ?? []);
     await saveClassroomCache(profile.email, merged, nextSeenIds, Date.now());
-    if (alerts.length) {
+    if (alerts.length && getPreferences().classroomAlerts) {
       await notifyClassroomUpdates(alerts);
     }
+    await syncDueDateReminders(merged, subjects, attendance).catch(() => {});
     return alerts.length;
   } catch {
     return 0;

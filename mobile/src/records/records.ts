@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { session } from '@/portal/client';
 import { toPortalError, type PortalError } from '@/portal/http/errors';
-import type { AttendanceSubject, Profile } from '@/portal/types';
+import type { AttendanceSubject, Profile, Schedule } from '@/portal/types';
 import { getIsoDateString } from '@/shared/lib/dates';
 import { useStore } from '@/shared/lib/store';
 import { readJson, removeFolder, writeJson } from '@/storage/files';
@@ -11,6 +11,7 @@ import { nameAccount } from '@/storage/vault';
 import { isDue, nextCheck, shouldLoadOnOpen } from './freshness';
 import { recordHistory } from './history';
 import { notifyAttendanceChanges } from './attendanceAlerts';
+import { recordAndNotifyTimetableDiff } from './timetableAlerts';
 import { resources, type ResourceKey, type ResourceValues } from './resources';
 
 export interface Entry<T> {
@@ -73,6 +74,9 @@ function afterLoad(account: string, key: ResourceKey, previous: unknown, value: 
   if (key === 'attendance') {
     void recordHistory(account, getIsoDateString(), value as AttendanceSubject[]);
     void notifyAttendanceChanges(previous as AttendanceSubject[] | undefined, value as AttendanceSubject[]).catch(() => {});
+  }
+  if (key === 'schedule') {
+    void recordAndNotifyTimetableDiff(account, previous as Schedule | undefined, value as Schedule).catch(() => {});
   }
   if (key === 'profile' && (value as Profile).studentName) nameAccount(account, (value as Profile).studentName as string);
 }

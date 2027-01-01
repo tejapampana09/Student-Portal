@@ -17,7 +17,10 @@ export interface Preferences {
   theme: AppTheme;
   attendanceAlerts: boolean;
   classroomAlerts: boolean;
+  dueAlerts: boolean;
   messAlerts: boolean;
+  classDnd: boolean;
+  timetableAlerts: boolean;
   biometricLock: boolean;
   shakeToCapture: boolean;
   alarmLeadMinutes: number;
@@ -32,7 +35,10 @@ const defaults: Preferences = {
   theme: 'light',
   attendanceAlerts: true,
   classroomAlerts: true,
+  dueAlerts: true,
   messAlerts: true,
+  classDnd: false,
+  timetableAlerts: true,
   biometricLock: false,
   shakeToCapture: true,
   alarmLeadMinutes: 75,

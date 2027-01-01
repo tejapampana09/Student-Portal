@@ -5,10 +5,15 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import { getPermissionsAsync, requestPermissionsAsync } from 'expo-notifications';
 import { AccountsDialog, PasswordDialog } from '@/features/account';
 import { getHolidayForDate } from '@/features/calendar';
+import {
+  cancelDueDateReminders,
+  registerBackgroundClassroomTask,
+  unregisterBackgroundClassroomTask,
+} from '@/features/google';
 import { cancelMessReminders, syncMessReminders } from '@/features/mess';
 import { buildWidgetSnapshot } from '@/features/navigation';
 import { cancelClassReminders, getRemindersEnabled, saveRemindersEnabled, syncClassReminders } from '@/features/profile';
-import { planTomorrowAlarm } from '@/features/timetable';
+import { clearClassDndWindows, hasDndPermission, openDndSettings, planTomorrowAlarm, syncClassDndSchedule } from '@/features/timetable';
 import { checkForAppUpdate, getInstalledVersionLabel, UpdatePromptModal, type RemoteAppUpdate } from '@/features/updates';
 import { session } from '@/portal/client';
 import { toPortalError } from '@/portal/http/errors';
@@ -22,7 +27,7 @@ import { useStore } from '@/shared/lib/store';
 import { Chips } from '@/shared/ui/Chips';
 import { Dialog } from '@/shared/ui/Dialog';
 import { Text } from '@/shared/ui/Text';
-import { AlarmClock, Bell, ChevronRight, Download, Fingerprint, GraduationCap, LogOut, RefreshCw, ShieldAlert, Smartphone, Trash2, User, Utensils } from '@/shared/ui/icons';
+import { AlarmClock, Bell, BellRing, CalendarClock, ChevronRight, Download, Fingerprint, GraduationCap, LogOut, RefreshCw, ShieldAlert, Smartphone, Trash2, User, Utensils, VolumeX } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 import { useChromePadding } from '@/shared/ui/theme';
 import { setPreferences, usePreferences, type StartPage } from '@/storage/preferences';
@@ -51,7 +56,7 @@ export function SettingsScreen() {
   const router = useRouter();
   const chrome = useChromePadding();
   const { account } = useStore(session.state);
-  const { startPage, attendanceAlerts, classroomAlerts, messAlerts, biometricLock, shakeToCapture, alarmLeadMinutes } = usePreferences();
+  const { startPage, attendanceAlerts, classroomAlerts, dueAlerts, messAlerts, classDnd, timetableAlerts, biometricLock, shakeToCapture, alarmLeadMinutes } = usePreferences();
   const { value: schedule } = useRecord('schedule');
   const { value: attendance } = useRecord('attendance');
   const alarmPlan = planTomorrowAlarm(schedule, alarmLeadMinutes);
@@ -64,6 +69,7 @@ export function SettingsScreen() {
   const [reminders, setReminders] = useState(() => getRemindersEnabled(account));
   const [togglingReminders, setTogglingReminders] = useState(false);
   const [togglingMess, setTogglingMess] = useState(false);
+  const [togglingDnd, setTogglingDnd] = useState(false);
   const [togglingBiometric, setTogglingBiometric] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [availableUpdate, setAvailableUpdate] = useState<RemoteAppUpdate | null>(null);
@@ -108,18 +114,20 @@ export function SettingsScreen() {
     }
   };
 
+  const ensureNotificationPermission = async (): Promise<boolean> => {
+    const current = await getPermissionsAsync();
+    let granted = current.granted || current.status === 'granted';
+    if (!granted) {
+      const asked = await requestPermissionsAsync();
+      granted = asked.granted || asked.status === 'granted';
+    }
+    if (!granted) toast.error('Allow notifications in Android settings first.');
+    return granted;
+  };
+
   const toggleAlerts = async (next: boolean) => {
     if (next) {
-      const current = await getPermissionsAsync();
-      let granted = current.granted || current.status === 'granted';
-      if (!granted) {
-        const asked = await requestPermissionsAsync();
-        granted = asked.granted || asked.status === 'granted';
-      }
-      if (!granted) {
-        toast.error('Allow notifications in Android settings first.');
-        return;
-      }
+      if (!(await ensureNotificationPermission())) return;
       setPreferences({ attendanceAlerts: true });
       toast.success('Attendance change alerts enabled.');
     } else {
@@ -130,21 +138,69 @@ export function SettingsScreen() {
 
   const toggleClassroomAlerts = async (next: boolean) => {
     if (next) {
-      const current = await getPermissionsAsync();
-      let granted = current.granted || current.status === 'granted';
-      if (!granted) {
-        const asked = await requestPermissionsAsync();
-        granted = asked.granted || asked.status === 'granted';
-      }
-      if (!granted) {
-        toast.error('Allow notifications in Android settings first.');
-        return;
-      }
+      if (!(await ensureNotificationPermission())) return;
       setPreferences({ classroomAlerts: true });
-      toast.success('Classroom update alerts enabled.');
+      void registerBackgroundClassroomTask();
+      toast.success('Classroom background alerts enabled.');
     } else {
       setPreferences({ classroomAlerts: false });
+      if (!dueAlerts) void unregisterBackgroundClassroomTask();
       toast.info('Classroom update alerts turned off.');
+    }
+  };
+
+  const toggleDueAlerts = async (next: boolean) => {
+    if (next) {
+      if (!(await ensureNotificationPermission())) return;
+      setPreferences({ dueAlerts: true });
+      void registerBackgroundClassroomTask();
+      toast.success('Upcoming assignment countdown alerts enabled (24h & 2h before).');
+    } else {
+      setPreferences({ dueAlerts: false });
+      await cancelDueDateReminders().catch(() => {});
+      if (!classroomAlerts) void unregisterBackgroundClassroomTask();
+      toast.info('Assignment due-date alerts turned off.');
+    }
+  };
+
+  const toggleTimetableAlerts = async (next: boolean) => {
+    if (next) {
+      if (!(await ensureNotificationPermission())) return;
+      setPreferences({ timetableAlerts: true });
+      toast.success('Timetable change alerts enabled.');
+    } else {
+      setPreferences({ timetableAlerts: false });
+      toast.info('Timetable change alerts turned off.');
+    }
+  };
+
+  const toggleClassDnd = async (next: boolean) => {
+    if (togglingDnd) return;
+    setTogglingDnd(true);
+    try {
+      if (next) {
+        const granted = await hasDndPermission();
+        if (!granted) {
+          openDndSettings();
+          toast.info('Allow Student Portal under Do Not Disturb access, then switch this ON.');
+          return;
+        }
+        setPreferences({ classDnd: true });
+        const count = await syncClassDndSchedule(schedule);
+        toast.success(
+          count > 0
+            ? `Auto-Silent enabled for ${count} class window${count === 1 ? '' : 's'} (holidays skipped).`
+            : 'Auto-Silent enabled! Sync your timetable to schedule windows.'
+        );
+      } else {
+        await clearClassDndWindows();
+        setPreferences({ classDnd: false });
+        toast.info('Auto-Silent during classes turned off.');
+      }
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : 'Could not update Auto-Silent.');
+    } finally {
+      setTogglingDnd(false);
     }
   };
 
@@ -299,7 +355,7 @@ export function SettingsScreen() {
           <GraduationCap size={18} color="#2563EB" />
           <View style={styles.actionTextWrap}>
             <Text style={styles.actionTitle}>Classroom update alerts</Text>
-            <Text style={styles.actionSub}>New posts, assignments & materials on sync</Text>
+            <Text style={styles.actionSub}>Background sync · New posts, tasks & docs</Text>
           </View>
           <Switch
             value={classroomAlerts}
@@ -307,6 +363,49 @@ export function SettingsScreen() {
             trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
             thumbColor="#FFFFFF"
             accessibilityLabel="Classroom update alerts"
+          />
+        </View>
+        <View style={[styles.actionRow, styles.divider]}>
+          <CalendarClock size={18} color="#0891B2" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>Assignment due-date alerts</Text>
+            <Text style={styles.actionSub}>Upcoming only · 24h & 2h before deadline</Text>
+          </View>
+          <Switch
+            value={dueAlerts}
+            onValueChange={value => void toggleDueAlerts(value)}
+            trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="Assignment due-date alerts"
+          />
+        </View>
+        <View style={[styles.actionRow, styles.divider]}>
+          <BellRing size={18} color="#D97706" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>Timetable change alerts</Text>
+            <Text style={styles.actionSub}>Notify when room, subject, or slot changes</Text>
+          </View>
+          <Switch
+            value={timetableAlerts}
+            onValueChange={value => void toggleTimetableAlerts(value)}
+            trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="Timetable change alerts"
+          />
+        </View>
+        <View style={[styles.actionRow, styles.divider]}>
+          <VolumeX size={18} color="#7C3AED" />
+          <View style={styles.actionTextWrap}>
+            <Text style={styles.actionTitle}>Auto-Silent during classes</Text>
+            <Text style={styles.actionSub}>Android DND during class slots (skips holidays)</Text>
+          </View>
+          <Switch
+            value={classDnd}
+            onValueChange={value => void toggleClassDnd(value)}
+            disabled={togglingDnd}
+            trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="Auto-Silent during classes"
           />
         </View>
         <View style={[styles.actionRow, styles.divider]}>

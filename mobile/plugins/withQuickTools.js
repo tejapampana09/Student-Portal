@@ -132,6 +132,10 @@ class CaptureTileService : TileService() {
 
 const MODULE_KT = `package ${PKG}
 
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -149,6 +153,7 @@ import android.os.VibratorManager
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.LifecycleEventListener
@@ -157,6 +162,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import org.json.JSONArray
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -480,6 +486,7 @@ class PortalToolsModule(private val reactContext: ReactApplicationContext) :
           } catch (_: Throwable) {
           }
 
+          showDownloadNotification(uri, actualName, safeMime)
           val result = Arguments.createMap().apply {
             putString("uri", uri.toString())
             putString("fileName", actualName)
@@ -512,6 +519,7 @@ class PortalToolsModule(private val reactContext: ReactApplicationContext) :
             arrayOf(safeMime),
             null
           )
+          showDownloadNotification(null, targetFile.name, safeMime)
           val result = Arguments.createMap().apply {
             putString("uri", Uri.fromFile(targetFile).toString())
             putString("fileName", targetFile.name)
@@ -522,6 +530,160 @@ class PortalToolsModule(private val reactContext: ReactApplicationContext) :
       } catch (e: Throwable) {
         promise.reject("SAVE_ERROR", e.message ?: "Could not save file to Downloads.")
       }
+    }
+  }
+
+  private fun showDownloadNotification(contentUri: Uri?, fileName: String, mimeType: String) {
+    try {
+      val nm = reactContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+      val channelId = "portal-downloads"
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = NotificationChannel(
+          channelId,
+          "Downloaded files",
+          NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+          description = "Alerts when documents finish saving to Downloads/Student Portal"
+        }
+        nm.createNotificationChannel(channel)
+      }
+      val openIntent = if (contentUri != null) {
+        Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(contentUri, mimeType)
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+        }
+      } else {
+        Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+      }
+      val notifId = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+      val pending = PendingIntent.getActivity(
+        reactContext,
+        notifId,
+        openIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      )
+      val notif = NotificationCompat.Builder(reactContext, channelId)
+        .setSmallIcon(android.R.drawable.stat_sys_download_done)
+        .setContentTitle("Download complete")
+        .setContentText("Saved to Downloads/Student Portal/" + fileName)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(fileName + "\\nSaved to Downloads/Student Portal · Tap to open"))
+        .setAutoCancel(true)
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setContentIntent(pending)
+        .build()
+      nm.notify(notifId, notif)
+    } catch (_: Throwable) {
+      // Never fail file save if notification permission is denied.
+    }
+  }
+
+  private fun buildDndIntent(action: String, requestCode: Int): PendingIntent {
+    val intent = Intent(reactContext, ClassDndReceiver::class.java).apply {
+      this.action = action
+    }
+    return PendingIntent.getBroadcast(
+      reactContext,
+      requestCode,
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+  }
+
+  private fun cancelDndAlarms() {
+    val alarmManager = reactContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    val prefs = reactContext.getSharedPreferences(ClassDndReceiver.PREFS, Context.MODE_PRIVATE)
+    val prevCount = prefs.getInt(ClassDndReceiver.KEY_ALARM_COUNT, 0)
+    val maxIdx = maxOf(prevCount, 100)
+    for (i in 0 until maxIdx) {
+      val onIntent = buildDndIntent(ClassDndReceiver.ACTION_DND_ON, 3000 + i * 2)
+      val offIntent = buildDndIntent(ClassDndReceiver.ACTION_DND_OFF, 3000 + i * 2 + 1)
+      alarmManager.cancel(onIntent)
+      alarmManager.cancel(offIntent)
+    }
+    prefs.edit().putInt(ClassDndReceiver.KEY_ALARM_COUNT, 0).apply()
+  }
+
+  @ReactMethod
+  fun hasDndPermission(promise: Promise) {
+    try {
+      val nm = reactContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+      promise.resolve(nm?.isNotificationPolicyAccessGranted ?: false)
+    } catch (_: Throwable) {
+      promise.resolve(false)
+    }
+  }
+
+  @ReactMethod
+  fun openDndSettings() {
+    try {
+      val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+      }
+      reactContext.startActivity(intent)
+    } catch (_: Throwable) {
+    }
+  }
+
+  @ReactMethod
+  fun syncClassDndWindows(windowsJson: String, promise: Promise) {
+    try {
+      val nm = reactContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+      if (nm == null || !nm.isNotificationPolicyAccessGranted) {
+        promise.resolve(0)
+        return
+      }
+      val alarmManager = reactContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+      if (alarmManager == null) {
+        promise.resolve(0)
+        return
+      }
+
+      cancelDndAlarms()
+      val arr = JSONArray(windowsJson)
+      val now = System.currentTimeMillis()
+      var scheduled = 0
+      var inClassNow = false
+      val limit = minOf(arr.length(), 50)
+
+      for (i in 0 until limit) {
+        val obj = arr.getJSONObject(i)
+        val start = obj.getLong("start")
+        val end = obj.getLong("end")
+        if (end <= now + 5000L) continue
+        if (start <= now && now < end) {
+          inClassNow = true
+        }
+        if (start > now + 5000L) {
+          val onIntent = buildDndIntent(ClassDndReceiver.ACTION_DND_ON, 3000 + scheduled * 2)
+          alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, start, onIntent)
+        }
+        val offIntent = buildDndIntent(ClassDndReceiver.ACTION_DND_OFF, 3000 + scheduled * 2 + 1)
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, offIntent)
+        scheduled += 1
+      }
+
+      reactContext.getSharedPreferences(ClassDndReceiver.PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putInt(ClassDndReceiver.KEY_ALARM_COUNT, scheduled)
+        .apply()
+
+      ClassDndReceiver.applyDnd(reactContext, inClassNow)
+      promise.resolve(scheduled)
+    } catch (e: Throwable) {
+      promise.reject("DND_SYNC_ERROR", e.message ?: "Could not schedule Auto-Silent windows.")
+    }
+  }
+
+  @ReactMethod
+  fun clearClassDndWindows(promise: Promise) {
+    try {
+      cancelDndAlarms()
+      ClassDndReceiver.applyDnd(reactContext, false)
+      promise.resolve(true)
+    } catch (e: Throwable) {
+      promise.reject("DND_CLEAR_ERROR", e.message ?: "Could not clear Auto-Silent alarms.")
     }
   }
 
@@ -550,6 +712,54 @@ class PortalToolsPackage : ReactPackage {
 }
 `;
 
+const DND_RECEIVER_KT = `package ${PKG}
+
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+
+class ClassDndReceiver : BroadcastReceiver() {
+  companion object {
+    const val ACTION_DND_ON = "${PKG}.ACTION_CLASS_DND_ON"
+    const val ACTION_DND_OFF = "${PKG}.ACTION_CLASS_DND_OFF"
+    const val PREFS = "portal_class_dnd"
+    const val KEY_ACTIVE_BY_APP = "active_by_app"
+    const val KEY_PREV_FILTER = "prev_filter"
+    const val KEY_ALARM_COUNT = "alarm_count"
+
+    fun applyDnd(context: Context, enable: Boolean) {
+      val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+      if (!nm.isNotificationPolicyAccessGranted) return
+      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      if (enable) {
+        val current = nm.currentInterruptionFilter
+        if (current == NotificationManager.INTERRUPTION_FILTER_ALL) {
+          prefs.edit()
+            .putBoolean(KEY_ACTIVE_BY_APP, true)
+            .putInt(KEY_PREV_FILTER, current)
+            .apply()
+          nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        }
+      } else {
+        if (prefs.getBoolean(KEY_ACTIVE_BY_APP, false)) {
+          val prev = prefs.getInt(KEY_PREV_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
+          nm.setInterruptionFilter(prev)
+          prefs.edit().putBoolean(KEY_ACTIVE_BY_APP, false).apply()
+        }
+      }
+    }
+  }
+
+  override fun onReceive(context: Context, intent: Intent?) {
+    when (intent?.action) {
+      ACTION_DND_ON -> applyDnd(context, true)
+      ACTION_DND_OFF -> applyDnd(context, false)
+    }
+  }
+}
+`;
+
 function write(dir, file, content) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, file), content);
@@ -562,6 +772,7 @@ module.exports = function withQuickTools(config) {
     write(path.join(src, 'res', 'xml'), 'portal_update_paths.xml', UPDATE_PATHS_XML);
     const javaDir = path.join(src, 'java', ...PKG_PATH.split('/'));
     write(javaDir, 'CaptureTileService.kt', TILE_SERVICE_KT);
+    write(javaDir, 'ClassDndReceiver.kt', DND_RECEIVER_KT);
     write(javaDir, 'PortalToolsModule.kt', MODULE_KT);
     write(javaDir, 'PortalToolsPackage.kt', PACKAGE_KT);
     return result;
@@ -573,7 +784,8 @@ module.exports = function withQuickTools(config) {
     const alarmPerm = 'com.android.permission.SET_ALARM';
     const vibratePerm = 'android.permission.VIBRATE';
     const installPerm = 'android.permission.REQUEST_INSTALL_PACKAGES';
-    for (const perm of [alarmPerm, vibratePerm, installPerm]) {
+    const dndPerm = 'android.permission.ACCESS_NOTIFICATION_POLICY';
+    for (const perm of [alarmPerm, vibratePerm, installPerm, dndPerm]) {
       if (!manifest['uses-permission'].some(item => item.$ && item.$['android:name'] === perm)) {
         manifest['uses-permission'].push({ $: { 'android:name': perm } });
       }
@@ -612,6 +824,17 @@ module.exports = function withQuickTools(config) {
             action: [{ $: { 'android:name': 'android.service.quicksettings.action.QS_TILE' } }],
           },
         ],
+      });
+    }
+
+    app.receiver = app.receiver || [];
+    const dndRcv = '.ClassDndReceiver';
+    if (!app.receiver.some(item => item.$ && item.$['android:name'] === dndRcv)) {
+      app.receiver.push({
+        $: {
+          'android:name': dndRcv,
+          'android:exported': 'false',
+        },
       });
     }
 

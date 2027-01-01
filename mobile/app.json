@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.srmap.studentportal",
-      "versionCode": 36,
+      "versionCode": 37,
       "allowBackup": false,
       "permissions": [
         "android.permission.INTERNET",
@@ -28,6 +28,7 @@
         "android.permission.VIBRATE",
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.USE_BIOMETRIC",
+        "android.permission.ACCESS_NOTIFICATION_POLICY",
         "com.android.permission.SET_ALARM"
       ],
       "blockedPermissions": [
@@ -90,7 +91,8 @@
       "./plugins/withReleaseSigning",
       "./plugins/withHomeWidget",
       "./plugins/withQuickTools",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -8,7 +8,8 @@ jest.mock('@/shared/ui/icons', () => {
   const Icon = () => null;
   return {
     ArrowRight: Icon, CalendarDays: Icon, Check: Icon, ChevronRight: Icon, MapPin: Icon,
-    Play: Icon, Sparkles: Icon, Utensils: Icon, Moon: Icon, Soup: Icon, Sunrise: Icon, Coffee: Icon,
+    Play: Icon, Search: Icon, Sparkles: Icon, Utensils: Icon, Moon: Icon, Soup: Icon, Sunrise: Icon, Coffee: Icon,
+    CalendarClock: Icon,
   };
 });
 jest.mock('react-native-safe-area-context', () => ({
@@ -32,6 +33,10 @@ jest.mock('@/features/wrapped', () => ({
 }));
 jest.mock('@/features/google', () => ({
   GmailPreview: () => null,
+  UpcomingDuesCard: () => null,
+}));
+jest.mock('../components/GlobalSearchModal', () => ({
+  GlobalSearchModal: () => null,
 }));
 
 // Allow React Native's first render to initialize on cold CI workers.

@@ -58,6 +58,7 @@ import {
 } from '../lib/classroomApi';
 import { diffClassroomUpdates, notifyClassroomUpdates } from '../lib/classroomAlerts';
 import { filterCurrentSemesterCourses } from '../lib/classroomFilter';
+import { syncDueDateReminders } from '../lib/dueReminders';
 import { canNativeDownload, downloadAndOpenDriveDocument } from '../lib/drivePreview';
 import {
   CLASSROOM_SCOPES,
@@ -229,6 +230,7 @@ export function ClassroomScreen() {
       if (activeEmail) {
         await saveClassroomCache(activeEmail, mergedCourses, latestSeenIds, syncedAt);
       }
+      void syncDueDateReminders(mergedCourses, subjectsRef.current, attendanceRef.current).catch(() => {});
       if (alerts.length) {
         void notifyClassroomUpdates(alerts);
       }

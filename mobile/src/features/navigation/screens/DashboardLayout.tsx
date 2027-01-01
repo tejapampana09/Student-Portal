@@ -6,8 +6,13 @@ import { usePathname, useRouter, type Href } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getHolidayForDate } from '@/features/calendar';
-import { checkClassroomUpdatesSilently } from '@/features/google';
+import {
+  checkClassroomUpdatesSilently,
+  registerBackgroundClassroomTask,
+  unregisterBackgroundClassroomTask,
+} from '@/features/google';
 import { syncMessReminders } from '@/features/mess';
+import { syncClassDndSchedule } from '@/features/timetable';
 import { session } from '@/portal/client';
 import { useRecord } from '@/records/records';
 import { isTab, TABS, type TabName } from '@/shared/config/tabs';
@@ -31,7 +36,7 @@ export function DashboardLayout() {
   const insets = useSafeAreaInsets();
   const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const { account } = useStore(session.state);
-  const { navigation, theme, biometricLock, shakeToCapture, classroomAlerts, messAlerts } = usePreferences();
+  const { navigation, theme, biometricLock, shakeToCapture, classroomAlerts, dueAlerts, messAlerts, classDnd } = usePreferences();
   const schedule = useRecord('schedule');
   const attendance = useRecord('attendance');
   const subjectsRef = useRef(schedule.value?.subjects);
@@ -85,9 +90,13 @@ export function DashboardLayout() {
     return () => clearInterval(timer);
   }, [schedule.value, attendance.value]);
 
-  // Quietly check Classroom updates on launch, every 20 min while active, and on app resume (15 min cooldown).
+  // Register Android WorkManager background sync task + foreground/resume checks.
   useEffect(() => {
-    if (!classroomAlerts) return;
+    if (!classroomAlerts && !dueAlerts) {
+      void unregisterBackgroundClassroomTask();
+      return;
+    }
+    void registerBackgroundClassroomTask();
     const run = () => {
       void checkClassroomUpdatesSilently({
         subjects: subjectsRef.current,
@@ -104,7 +113,7 @@ export function DashboardLayout() {
       clearInterval(interval);
       sub.remove();
     };
-  }, [classroomAlerts]);
+  }, [classroomAlerts, dueAlerts]);
 
   // Keep the 7-day rolling South Mess start-time notifications scheduled without prompting uninvited.
   useEffect(() => {
@@ -122,11 +131,27 @@ export function DashboardLayout() {
     };
   }, [messAlerts]);
 
-  // Route taps on Classroom and Mess local notifications straight to their screens.
+  // Keep holiday-aware Auto-Silent (DND) class alarms synced while enabled.
+  useEffect(() => {
+    if (!classDnd) return;
+    const sync = () => {
+      void syncClassDndSchedule(schedule.value).catch(() => {});
+    };
+    const t = setTimeout(sync, 3_000);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') sync();
+    });
+    return () => {
+      clearTimeout(t);
+      sub.remove();
+    };
+  }, [classDnd, schedule.value]);
+
+  // Route taps on Classroom, Mess, and Timetable local notifications straight to their screens.
   useEffect(() => {
     const openFromData = (data: Record<string, unknown> | undefined) => {
       const route = data?.route;
-      if (route === '/classroom' || route === '/mess') {
+      if (route === '/classroom' || route === '/mess' || route === '/timetable') {
         router.navigate(route as Href);
       }
     };
