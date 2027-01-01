@@ -30,6 +30,9 @@ jest.mock('@/features/wrapped', () => ({
   buildWrappedStats: () => ({}),
   WrappedStoryModal: () => null,
 }));
+jest.mock('@/features/google', () => ({
+  GmailPreview: () => null,
+}));
 
 // Allow React Native's first render to initialize on cold CI workers.
 jest.setTimeout(30_000);

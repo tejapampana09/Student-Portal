@@ -6,6 +6,8 @@ export const GMAIL_SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
 ];
 
+export const DRIVE_READ_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+
 export const CLASSROOM_SCOPES = [
   'https://www.googleapis.com/auth/classroom.courses.readonly',
   'https://www.googleapis.com/auth/classroom.coursework.me',
@@ -24,7 +26,7 @@ function ensureConfigured(): void {
   if (configured) return;
   const iosClientId = process.env.EXPO_PUBLIC_IOS_CLIENT_ID || undefined;
   GoogleSignin.configure({
-    scopes: [...GMAIL_SCOPES, ...CLASSROOM_SCOPES],
+    scopes: [...GMAIL_SCOPES, ...CLASSROOM_SCOPES, DRIVE_READ_SCOPE],
     iosClientId,
   });
   configured = true;
@@ -93,8 +95,56 @@ export async function connectGoogleWithScopes(required: string[]): Promise<Conne
   if (missing.length > 0) {
     const added = await GoogleSignin.addScopes({ scopes: missing });
     if (added?.type === 'cancelled') return null;
+    try {
+      const old = await GoogleSignin.getTokens();
+      if (old.accessToken) await GoogleSignin.clearCachedAccessToken(old.accessToken);
+    } catch {
+      // Ignore cache clear failure and let next getTokens refresh.
+    }
+    try {
+      await GoogleSignin.signInSilently();
+    } catch {
+      // Keep current profile if silent refresh is unavailable.
+    }
   }
 
+  return getConnectedGoogleProfile();
+}
+
+export async function reconnectGoogleWithScopes(required: string[]): Promise<ConnectedGoogleProfile | null> {
+  ensureConfigured();
+  try {
+    const old = await GoogleSignin.getTokens();
+    if (old.accessToken) await GoogleSignin.clearCachedAccessToken(old.accessToken);
+  } catch {
+    // Ignore when no cached token exists.
+  }
+  try {
+    await GoogleSignin.signOut();
+  } catch {
+    // Ignore if already signed out.
+  }
+  await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+  const res = await GoogleSignin.signIn();
+  if (res.type !== 'success') return null;
+  const current = GoogleSignin.getCurrentUser();
+  const granted = current?.scopes ?? [];
+  const missing = required.filter(scope => !granted.includes(scope));
+  if (missing.length > 0) {
+    const added = await GoogleSignin.addScopes({ scopes: missing });
+    if (added?.type === 'cancelled') return null;
+    try {
+      const stale = await GoogleSignin.getTokens();
+      if (stale.accessToken) await GoogleSignin.clearCachedAccessToken(stale.accessToken);
+    } catch {
+      // Ignore cache clear failure.
+    }
+    try {
+      await GoogleSignin.signInSilently();
+    } catch {
+      // Ignore silent refresh error.
+    }
+  }
   return getConnectedGoogleProfile();
 }
 
@@ -116,6 +166,12 @@ export async function getGoogleAccessToken(rejected?: string): Promise<string> {
 
 export async function disconnectGoogleAccount(): Promise<void> {
   ensureConfigured();
+  try {
+    const old = await GoogleSignin.getTokens();
+    if (old.accessToken) await GoogleSignin.clearCachedAccessToken(old.accessToken);
+  } catch {
+    // Ignore cache clear failure.
+  }
   await GoogleSignin.signOut();
 }
 
@@ -136,6 +192,9 @@ export async function googleFetchJson<T>(
   let res = await run(token);
   if (res.status === 401) {
     token = await getGoogleAccessToken(token);
+    res = await run(token);
+  } else if (res.status === 429 || res.status === 503) {
+    await new Promise(resolve => setTimeout(resolve, 650));
     res = await run(token);
   }
   if (!res.ok) {

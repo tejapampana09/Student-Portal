@@ -2,18 +2,27 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
+  Modal,
   RefreshControl,
   ScrollView,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Directory, File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import { WebView } from 'react-native-webview';
 import { createStyles } from '@/shared/lib/scale';
-import { BottomSheet } from '@/shared/ui/BottomSheet';
 import { Text, TextInput } from '@/shared/ui/Text';
 import {
+  ArrowLeft,
+  Download,
   ExternalLink,
+  FileText,
+  ImageIcon,
   Inbox,
   Mail,
+  Paperclip,
   RefreshCw,
   Search,
   Unlink,
@@ -22,7 +31,16 @@ import {
 import { UI, useChromePadding } from '@/shared/ui/theme';
 import { toast } from '@/shared/ui/toast';
 import { usePreferences } from '@/storage/preferences';
-import { fetchGmailBody, fetchGmailMessages, type MobileEmailItem } from '../lib/gmailApi';
+import {
+  buildEmailHtmlDocument,
+  fetchAttachmentBase64,
+  fetchGmailMessageDetail,
+  fetchGmailMessages,
+  formatFileSize,
+  type MobileEmailAttachment,
+  type MobileEmailDetail,
+  type MobileEmailItem,
+} from '../lib/gmailApi';
 import {
   connectGoogleWithScopes,
   describeGoogleError,
@@ -35,6 +53,7 @@ import {
 type MailFilter = 'all' | 'important' | 'unread';
 
 const AVATAR_PALETTE = ['#2563EB', '#7C3AED', '#059669', '#D97706', '#DC2626', '#0891B2'];
+const EMAIL_BASE_URL = 'https://mail.google.com/';
 
 function avatarColor(seed: string): string {
   let hash = 0;
@@ -49,8 +68,23 @@ function initialsOf(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+function safeFileName(name: string): string {
+  const cleaned = name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  return cleaned.length > 0 ? cleaned : 'attachment';
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
 export function GmailScreen() {
   const chrome = useChromePadding();
+  const insets = useSafeAreaInsets();
   const { theme } = usePreferences();
   const isDark = theme === 'dark';
 
@@ -63,8 +97,9 @@ export function GmailScreen() {
   const [filter, setFilter] = useState<MailFilter>('all');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<MobileEmailItem | null>(null);
-  const [bodyLoading, setBodyLoading] = useState(false);
-  const [bodyText, setBodyText] = useState('');
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detail, setDetail] = useState<MobileEmailDetail | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const loadInbox = useCallback(async (isRefresh = false) => {
     setLoading(true);
@@ -115,6 +150,7 @@ export function GmailScreen() {
       setEmailAddr('');
       setMessages([]);
       setSelected(null);
+      setDetail(null);
       toast.info('Google account disconnected.');
     } catch (err) {
       toast.error(describeGoogleError(err));
@@ -123,17 +159,64 @@ export function GmailScreen() {
 
   const openEmail = async (item: MobileEmailItem) => {
     setSelected(item);
-    setBodyText('');
-    setBodyLoading(true);
+    setDetail(null);
+    setDetailLoading(true);
     try {
-      const full = await fetchGmailBody(item.id);
-      setBodyText(full);
+      const full = await fetchGmailMessageDetail(item.id);
+      setDetail(full);
     } catch {
-      setBodyText(item.snippet || 'Could not load full email body.');
+      setDetail({
+        html: '',
+        plain: item.snippet || 'Could not load full email body.',
+        inlineImages: [],
+        attachments: [],
+      });
     } finally {
-      setBodyLoading(false);
+      setDetailLoading(false);
     }
   };
+
+  const openAttachment = async (att: MobileEmailAttachment) => {
+    if (!selected || downloadingId) return;
+    setDownloadingId(att.id);
+    try {
+      const b64 = await fetchAttachmentBase64(selected.id, att);
+      const dir = new Directory(Paths.cache, 'student-portal', 'mail-attachments');
+      dir.create({ intermediates: true, idempotent: true });
+      const file = new File(dir, safeFileName(att.filename));
+      await file.write(base64ToBytes(b64));
+      const canShare = await Sharing.isAvailableAsync();
+      if (!canShare) {
+        toast.info(`Saved ${att.filename} to cache`);
+        return;
+      }
+      await Sharing.shareAsync(file.uri, {
+        mimeType: att.mimeType || undefined,
+        dialogTitle: att.filename,
+      });
+    } catch (err) {
+      toast.error(describeGoogleError(err));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const emailHtml = useMemo(() => {
+    if (!detail) return '';
+    return buildEmailHtmlDocument(detail, isDark);
+  }, [detail, isDark]);
+
+  const handleWebViewRequest = useCallback((req: { url?: string }) => {
+    const url = req.url || '';
+    if (!url || url === 'about:blank' || url.startsWith('data:') || url === EMAIL_BASE_URL) {
+      return true;
+    }
+    if (/^(https?:|mailto:|tel:)/i.test(url)) {
+      Linking.openURL(url).catch(() => toast.error('Could not open link.'));
+      return false;
+    }
+    return false;
+  }, []);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -213,7 +296,7 @@ export function GmailScreen() {
             </View>
             <Text style={styles.emptyTitle}>Connect Student Gmail</Text>
             <Text style={styles.emptyBody}>
-              Read official SRMAP circulars, exam notices, and placement mails right inside Student Portal.
+              Read official SRMAP circulars, inline posters, exam notices, and placement mails right inside Student Portal.
             </Text>
             <TouchableOpacity
               style={[styles.primaryBtn, connecting && { opacity: 0.7 }]}
@@ -339,30 +422,124 @@ export function GmailScreen() {
         )}
       </ScrollView>
 
-      <BottomSheet visible={!!selected} onClose={() => setSelected(null)}>
-        {selected ? (
-          <ScrollView contentContainerStyle={styles.sheetBody} showsVerticalScrollIndicator={false}>
-            <View style={styles.sheetHead}>
-              <Text style={styles.sheetSubject}>{selected.subject}</Text>
-              <Text style={styles.sheetSender}>{selected.from} · {selected.fromEmail}</Text>
-              <Text style={styles.sheetDate}>{selected.date}</Text>
-            </View>
-            <View style={styles.sheetRule} />
-            {bodyLoading ? (
-              <View style={styles.loadingCard}>
-                <ActivityIndicator color={UI.blue} />
-                <Text style={styles.loadingText}>Loading message…</Text>
-              </View>
-            ) : (
-              <Text style={styles.sheetContent} selectable>{bodyText}</Text>
-            )}
-            <TouchableOpacity style={styles.openBtn} activeOpacity={0.82} onPress={() => openInGmail(selected)}>
-              <ExternalLink size={16} color="#FFFFFF" />
-              <Text style={styles.openBtnText}>Open in Gmail</Text>
+      <Modal
+        visible={!!selected}
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setSelected(null)}
+      >
+        <View style={[styles.readerRoot, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 10) }]}>
+          <View style={styles.readerBar}>
+            <TouchableOpacity
+              style={styles.readerIconBtn}
+              onPress={() => setSelected(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Back to inbox"
+            >
+              <ArrowLeft size={19} color={isDark ? '#F8FAFC' : '#0F172A'} />
             </TouchableOpacity>
-          </ScrollView>
-        ) : null}
-      </BottomSheet>
+            <Text style={styles.readerBarTitle} numberOfLines={1}>Message</Text>
+            <TouchableOpacity
+              style={styles.readerIconBtn}
+              onPress={() => selected && openInGmail(selected)}
+              accessibilityRole="button"
+              accessibilityLabel="Open in Gmail"
+            >
+              <ExternalLink size={17} color={isDark ? '#60A5FA' : '#2563EB'} />
+            </TouchableOpacity>
+          </View>
+
+          {selected ? (
+            <>
+              <View style={styles.readerMeta}>
+                <Text style={styles.readerSubject}>{selected.subject}</Text>
+                <View style={styles.readerSenderRow}>
+                  <View style={[styles.readerAvatar, { backgroundColor: `${avatarColor(selected.from)}1F` }]}>
+                    <Text style={[styles.avatarText, { color: avatarColor(selected.from) }]}>
+                      {initialsOf(selected.from)}
+                    </Text>
+                  </View>
+                  <View style={styles.readerSenderInfo}>
+                    <Text style={styles.readerSenderName} numberOfLines={1}>{selected.from}</Text>
+                    <Text style={styles.readerSenderEmail} numberOfLines={1}>{selected.fromEmail}</Text>
+                  </View>
+                  <Text style={styles.readerDate}>{selected.date}</Text>
+                </View>
+              </View>
+
+              {detail?.attachments.length ? (
+                <View style={styles.attachTray}>
+                  <View style={styles.attachHeader}>
+                    <Paperclip size={13} color={isDark ? '#94A3B8' : '#475569'} />
+                    <Text style={styles.attachHeaderText}>
+                      {detail.attachments.length} attachment{detail.attachments.length > 1 ? 's' : ''}
+                    </Text>
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.attachScroll}>
+                    {detail.attachments.map(att => {
+                      const isImg = att.mimeType.startsWith('image/');
+                      const busy = downloadingId === att.id;
+                      return (
+                        <TouchableOpacity
+                          key={att.id}
+                          style={styles.attachCard}
+                          activeOpacity={0.8}
+                          disabled={busy}
+                          onPress={() => void openAttachment(att)}
+                        >
+                          <View style={[styles.attachCardIcon, { backgroundColor: isImg ? '#EEF2FF' : '#EFF6FF' }]}>
+                            {busy ? (
+                              <ActivityIndicator size="small" color={UI.blue} />
+                            ) : isImg ? (
+                              <ImageIcon size={15} color="#4F46E5" />
+                            ) : (
+                              <FileText size={15} color="#2563EB" />
+                            )}
+                          </View>
+                          <View style={styles.attachCardText}>
+                            <Text style={styles.attachCardName} numberOfLines={1}>{att.filename}</Text>
+                            <Text style={styles.attachCardSize}>{formatFileSize(att.size) || 'Tap to open'}</Text>
+                          </View>
+                          <Download size={14} color="#64748B" />
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              ) : null}
+
+              <View style={styles.readerWebWrap}>
+                {detailLoading || !detail ? (
+                  <View style={styles.readerLoading}>
+                    <ActivityIndicator color={UI.blue} />
+                    <Text style={styles.loadingText}>Loading formatted email & images…</Text>
+                  </View>
+                ) : (
+                  <WebView
+                    source={{ html: emailHtml, baseUrl: EMAIL_BASE_URL }}
+                    originWhitelist={['*']}
+                    javaScriptEnabled={false}
+                    domStorageEnabled={false}
+                    showsVerticalScrollIndicator
+                    onShouldStartLoadWithRequest={handleWebViewRequest}
+                    style={styles.webView}
+                    mixedContentMode="never"
+                    setBuiltInZoomControls
+                    setDisplayZoomControls={false}
+                  />
+                )}
+              </View>
+
+              <View style={styles.readerFooter}>
+                <TouchableOpacity style={styles.openBtn} activeOpacity={0.82} onPress={() => openInGmail(selected)}>
+                  <ExternalLink size={16} color="#FFFFFF" />
+                  <Text style={styles.openBtnText}>Open in Gmail App / Web</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          ) : null}
+        </View>
+      </Modal>
     </>
   );
 }
@@ -414,13 +591,31 @@ const styles = createStyles({
   snippet: { flex: 1, fontSize: 12, color: '#64748B' },
   impBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: '#FEF3C7' },
   impText: { fontSize: 9.5, fontWeight: '800', color: '#B45309' },
-  sheetBody: { padding: 20, gap: 12, maxHeight: 540 },
-  sheetHead: { gap: 3 },
-  sheetSubject: { fontSize: 17, fontWeight: '700', color: '#0F172A', lineHeight: 23 },
-  sheetSender: { fontSize: 12.5, fontWeight: '600', color: '#2563EB' },
-  sheetDate: { fontSize: 11.5, color: '#64748B' },
-  sheetRule: { height: 1, backgroundColor: '#E2E8F0' },
-  sheetContent: { fontSize: 13.5, color: '#1E293B', lineHeight: 21 },
-  openBtn: { marginTop: 6, height: 46, borderRadius: 14, backgroundColor: '#2563EB', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  readerRoot: { flex: 1, backgroundColor: '#F8FAFC' },
+  readerBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', backgroundColor: '#FFFFFF' },
+  readerIconBtn: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  readerBarTitle: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
+  readerMeta: { paddingHorizontal: 16, paddingVertical: 14, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0', gap: 10 },
+  readerSubject: { fontSize: 17.5, fontWeight: '700', color: '#0F172A', lineHeight: 24 },
+  readerSenderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  readerAvatar: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  readerSenderInfo: { flex: 1, minWidth: 0 },
+  readerSenderName: { fontSize: 13, fontWeight: '700', color: '#0F172A' },
+  readerSenderEmail: { fontSize: 11.5, color: '#64748B' },
+  readerDate: { fontSize: 11.5, color: '#64748B', fontWeight: '500' },
+  attachTray: { backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0', paddingVertical: 10, gap: 6 },
+  attachHeader: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 16 },
+  attachHeaderText: { fontSize: 11.5, fontWeight: '600', color: '#475569' },
+  attachScroll: { paddingHorizontal: 16, gap: 8 },
+  attachCard: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', maxWidth: 230 },
+  attachCardIcon: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  attachCardText: { flex: 1, minWidth: 0 },
+  attachCardName: { fontSize: 11.5, fontWeight: '700', color: '#0F172A' },
+  attachCardSize: { fontSize: 10, color: '#64748B' },
+  readerWebWrap: { flex: 1, backgroundColor: '#FFFFFF' },
+  readerLoading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  webView: { flex: 1, backgroundColor: 'transparent' },
+  readerFooter: { paddingHorizontal: 16, paddingTop: 10, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E2E8F0' },
+  openBtn: { height: 46, borderRadius: 14, backgroundColor: '#2563EB', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   openBtnText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '700' },
 });

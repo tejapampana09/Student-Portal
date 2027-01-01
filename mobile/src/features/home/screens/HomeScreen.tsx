@@ -12,6 +12,7 @@ import { UI, useChromePadding } from '@/shared/ui/theme';
 import { SLOTS } from '@/features/timetable';
 import { getHolidayForDate, getNextHoliday } from '@/features/calendar';
 import { MessPreview } from '@/features/mess';
+import { GmailPreview } from '@/features/google';
 import { buildWrappedStats, WrappedStoryModal } from '@/features/wrapped';
 import { campusArt } from '../../../../../src/shared/campus/art';
 import { attendanceSummary, homeDay } from '../../../../../src/shared/campus/home';
@@ -156,6 +157,8 @@ export function HomeScreen() {
             ))}
           </View>
         )}
+
+        <GmailPreview />
 
         <TouchableOpacity style={[styles.panel, styles.section]} activeOpacity={0.8}
           onPress={() => router.navigate('/attendance')} accessibilityRole="button">
