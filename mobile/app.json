@@ -2,7 +2,7 @@
   "expo": {
     "name": "Student Portal",
     "slug": "student-portal",
-    "version": "1.1.5",
+    "version": "1.1.6",
     "platforms": [
       "android",
       "ios"
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.srmap.studentportal",
-      "versionCode": 42,
+      "versionCode": 43,
       "allowBackup": false,
       "permissions": [
         "android.permission.INTERNET",

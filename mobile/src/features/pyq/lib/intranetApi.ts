@@ -22,6 +22,8 @@ const DL_META_NAME = 'intranet-downloads';
 const MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
 const MAX_INLINE_PREVIEW_BYTES = 18 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 22000;
+const BINARY_TIMEOUT_MS = 45000;
+const MAX_REDIRECT_HTML_BYTES = 256 * 1024;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const USER_AGENT =
   'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36';
@@ -389,11 +391,118 @@ function readSetCookieHeader(headers: Headers): string | string[] | null {
 }
 
 function resolveIntranetUrl(location: string, from: string): string {
-  const next = new URL(location, from).toString().replace(/^http:/i, 'https:');
+  const next = new URL(location.trim(), from).toString().replace(/^http:/i, 'https:');
   if (!next.startsWith(INTRANET_ORIGIN)) {
     throw new Error('Unexpected redirect outside SRMAP Intranet.');
   }
   return next;
+}
+
+function tryResolveIntranetUrl(raw: string, from: string): string | null {
+  try {
+    const cleaned = decodeHtmlEntities(raw.trim().replace(/\\\//g, '/'));
+    if (!cleaned || /^javascript:/i.test(cleaned) || cleaned === '#') return null;
+    const parsed = new URL(cleaned, from);
+    // Unwrap Google Docs / Office viewer links pointing back to SRMAP Intranet PDFs.
+    if (!parsed.origin.startsWith(INTRANET_ORIGIN)) {
+      const inner = parsed.searchParams.get('url') ?? parsed.searchParams.get('src');
+      if (inner) return tryResolveIntranetUrl(inner, from);
+      return null;
+    }
+    const normalized = parsed.toString().replace(/^http:/i, 'https:');
+    return normalized.startsWith(INTRANET_ORIGIN) ? normalized : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseRefreshHeaderUrl(header: string | null): string | null {
+  if (!header) return null;
+  const m = header.match(/url\s*=\s*['"]?([^'";]+)['"]?/i);
+  return m?.[1]?.trim() || null;
+}
+
+function decodeAsciiSnippet(bytes: Uint8Array | null, maxBytes = MAX_REDIRECT_HTML_BYTES): string {
+  if (!bytes || bytes.byteLength === 0) return '';
+  const limit = Math.min(bytes.byteLength, maxBytes);
+  let out = '';
+  const chunk = 0x4000;
+  for (let i = 0; i < limit; i += chunk) {
+    const end = Math.min(i + chunk, limit);
+    const codes: number[] = [];
+    for (let j = i; j < end; j += 1) {
+      const b = bytes[j];
+      codes.push(b === 9 || b === 10 || b === 13 || (b >= 32 && b <= 126) ? b : 32);
+    }
+    out += String.fromCharCode(...codes);
+  }
+  return out;
+}
+
+export function extractPdfBytes(bytes: Uint8Array | null): Uint8Array | null {
+  if (!bytes || bytes.byteLength < 128) return null;
+  const scanLimit = Math.min(bytes.byteLength - 6, 4096);
+  for (let i = 0; i <= scanLimit; i += 1) {
+    if (
+      bytes[i] === 0x25 && // %
+      bytes[i + 1] === 0x50 && // P
+      bytes[i + 2] === 0x44 && // D
+      bytes[i + 3] === 0x46 && // F
+      bytes[i + 4] === 0x2d && // -
+      bytes[i + 5] >= 0x30 &&
+      bytes[i + 5] <= 0x39
+    ) {
+      const remaining = bytes.byteLength - i;
+      if (remaining < 128) return null;
+      return i === 0 ? bytes : bytes.slice(i);
+    }
+  }
+  return null;
+}
+
+export function extractPdfUrlFromHtml(html: string, baseUrl: string = INTRANET_EXAMS_URL): string | null {
+  if (!html) return null;
+  const unescaped = decodeHtmlEntities(html.replace(/\\\//g, '/'));
+  const patterns = [
+    /<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url\s*=\s*([^"';>\s]+)/i,
+    /(?:window\.)?location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/i,
+    /location\.(?:replace|assign)\(\s*['"]([^'"]+)['"]\s*\)/i,
+    /<(?:iframe|embed)[^>]+src=["']([^"']+\.pdf(?:\?[^"']*)?)["']/i,
+    /<object[^>]+data=["']([^"']+\.pdf(?:\?[^"']*)?)["']/i,
+    /href=["']([^"']*\/wp-content\/uploads\/[^"']+\.pdf(?:\?[^"']*)?)["']/i,
+    /["'](https?:\/\/intranet\.srmap\.edu\.in\/wp-content\/uploads\/[^"'\s<>]+\.pdf(?:\?[^"'\s<>]*)?)["']/i,
+    /(https?:\/\/intranet\.srmap\.edu\.in\/wp-content\/uploads\/[^\s"'<>]+\.pdf(?:\?[^\s"'<>]*)?)/i,
+    /href=["']([^"']*cdm-download-file-id=[^"']+)["']/i,
+    /src=["']([^"']*docs\.google\.com\/[^"']*url=[^"']+)["']/i,
+  ];
+  for (const re of patterns) {
+    const m = unescaped.match(re);
+    if (!m?.[1]) continue;
+    const resolved = tryResolveIntranetUrl(m[1], baseUrl);
+    if (!resolved) continue;
+    if (/\.pdf(?:$|\?)/i.test(resolved) || /cdm-download-file-id=/i.test(resolved)) {
+      return resolved;
+    }
+  }
+  return null;
+}
+
+export function describeDownloadFailure(
+  status: number,
+  contentType: string,
+  bytes: Uint8Array | null,
+  text: string
+): string {
+  const size = bytes ? bytes.byteLength : text.length;
+  const typeLabel = contentType ? contentType.split(';', 1)[0].trim() : 'unknown';
+  const rawBody = text || (size > 0 && size <= 4096 ? decodeAsciiSnippet(bytes, 4096) : '');
+  const snippet = stripTags(rawBody)
+    .replace(/(?:cookie|nonce|password|pwd|token|auth)\s*[:=]\s*\S+/gi, '[redacted]')
+    .slice(0, 96);
+  const details = [`HTTP ${status || 0}`, typeLabel, `${size}B`].join(', ');
+  return snippet
+    ? `Could not download PDF (${details}: "${snippet}"). Sign in again and retry.`
+    : `Could not download PDF (${details}). Sign in again and retry.`;
 }
 
 async function fetchWithJar(
@@ -414,12 +523,15 @@ async function fetchWithJar(
   let cookies = { ...jar };
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeoutMs = opts.binary ? BINARY_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    for (let hop = 0; hop <= 5; hop += 1) {
+    for (let hop = 0; hop <= 6; hop += 1) {
       const headers: Record<string, string> = {
         'User-Agent': USER_AGENT,
-        Accept: opts.binary ? 'application/pdf,*/*;q=0.8' : 'text/html,application/xhtml+xml,*/*;q=0.8',
+        Accept: opts.binary
+          ? 'application/pdf,application/octet-stream,*/*;q=0.8'
+          : 'text/html,application/xhtml+xml,*/*;q=0.8',
         Referer: opts.referer ?? INTRANET_EXAMS_URL,
       };
       if (method === 'POST') {
@@ -442,10 +554,10 @@ async function fetchWithJar(
       });
       cookies = mergeSetCookies(cookies, readSetCookieHeader(res.headers));
 
-      const location = res.headers.get('location');
-      if (REDIRECTS.has(res.status) && location) {
+      const location = res.headers.get('location') ?? parseRefreshHeaderUrl(res.headers.get('refresh'));
+      if ((REDIRECTS.has(res.status) || res.headers.get('refresh')) && location) {
         currentUrl = resolveIntranetUrl(location, currentUrl);
-        if (res.status < 307) {
+        if (res.status < 307 || !REDIRECTS.has(res.status)) {
           method = 'GET';
           body = undefined;
         }
@@ -453,9 +565,14 @@ async function fetchWithJar(
       }
 
       const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
-      if (opts.binary && !contentType.includes('text/html')) {
+      if (opts.binary) {
         const bytes = new Uint8Array(await res.arrayBuffer());
-        return { status: res.status, url: currentUrl, text: '', bytes, contentType, cookies };
+        const pdf = extractPdfBytes(bytes);
+        if (pdf) {
+          return { status: res.status, url: currentUrl, text: '', bytes: pdf, contentType, cookies };
+        }
+        const text = bytes.byteLength <= MAX_REDIRECT_HTML_BYTES ? decodeAsciiSnippet(bytes) : '';
+        return { status: res.status, url: currentUrl, text, bytes, contentType, cookies };
       }
       const text = await res.text();
       return { status: res.status, url: currentUrl, text, bytes: null, contentType, cookies };
@@ -598,10 +715,6 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function looksLikePdf(bytes: Uint8Array | null): bytes is Uint8Array {
-  return !!bytes && bytes.byteLength >= 1024 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
-}
-
 export function getIntranetDownloadsMap(): DownloadedIntranetMap {
   const raw = readJson<DownloadedIntranetMap>('document', DL_META_PATH, DL_META_NAME);
   if (!raw || typeof raw !== 'object') return {};
@@ -643,14 +756,15 @@ async function ensureIntranetPdfLocal(file: IntranetFileItem): Promise<{
   const existing = new File(pdfDir(), localName);
   const map = getIntranetDownloadsMap();
   if (existing.exists) {
-    const bytes = await existing.bytes();
-    if (looksLikePdf(bytes)) {
+    const rawBytes = await existing.bytes();
+    const cachedPdf = extractPdfBytes(rawBytes);
+    if (cachedPdf) {
       return {
         uri: existing.uri,
         fileName: map[file.fileId]?.fileName || safeDownloadName(file.name),
         mimeType: 'application/pdf',
-        sizeBytes: bytes.byteLength,
-        bytes,
+        sizeBytes: cachedPdf.byteLength,
+        bytes: cachedPdf,
       };
     }
   }
@@ -658,37 +772,91 @@ async function ensureIntranetPdfLocal(file: IntranetFileItem): Promise<{
   let session = getStoredIntranetSession();
   if (!session) throw new Error('Sign in to Intranet first to download this PDF.');
 
-  let res = await fetchWithJar(file.downloadUrl, session.cookies, {
-    binary: true,
-    referer: INTRANET_EXAMS_URL,
-  });
-  if (!looksLikePdf(res.bytes)) {
-    // Session likely expired — silently refresh once and retry.
+  const downloadWithHtmlFollow = async (
+    startUrl: string,
+    jar: Record<string, string>
+  ): Promise<{
+    pdf: Uint8Array | null;
+    status: number;
+    url: string;
+    contentType: string;
+    bytes: Uint8Array | null;
+    text: string;
+    cookies: Record<string, string>;
+  }> => {
+    let target = startUrl;
+    let cookies = { ...jar };
+    const visited = new Set<string>();
+    for (let step = 0; step < 3; step += 1) {
+      visited.add(target);
+      const attempt = await fetchWithJar(target, cookies, {
+        binary: true,
+        referer: INTRANET_EXAMS_URL,
+      });
+      cookies = attempt.cookies;
+      const pdf = extractPdfBytes(attempt.bytes);
+      if (pdf) {
+        return { pdf, status: attempt.status, url: attempt.url, contentType: attempt.contentType, bytes: attempt.bytes, text: '', cookies };
+      }
+      const nextUrl = extractPdfUrlFromHtml(attempt.text, attempt.url);
+      if (nextUrl && !visited.has(nextUrl)) {
+        target = nextUrl;
+        continue;
+      }
+      return { pdf: null, status: attempt.status, url: attempt.url, contentType: attempt.contentType, bytes: attempt.bytes, text: attempt.text, cookies };
+    }
+    return { pdf: null, status: 0, url: target, contentType: '', bytes: null, text: '', cookies };
+  };
+
+  let res = await downloadWithHtmlFollow(file.downloadUrl, session.cookies);
+  session = { ...session, cookies: res.cookies };
+
+  const shouldRelogin =
+    !res.pdf &&
+    (res.status === 401 ||
+      res.status === 403 ||
+      looksLoggedOutHtml(res.text, res.url));
+
+  if (shouldRelogin) {
+    // Only re-authenticate when the response actually looks logged out to avoid unnecessary login alerts.
     session = await loginIntranet(session.username, session.password);
-    res = await fetchWithJar(file.downloadUrl, session.cookies, {
-      binary: true,
-      referer: INTRANET_EXAMS_URL,
-    });
-  } else {
-    saveIntranetSession({ ...session, cookies: res.cookies });
+    res = await downloadWithHtmlFollow(file.downloadUrl, session.cookies);
+    session = { ...session, cookies: res.cookies };
   }
 
-  if (!looksLikePdf(res.bytes)) {
-    throw new Error('Could not download a valid PDF from Intranet. Sign in again and retry.');
+  // Authenticated fallback: resolve direct file URL via SP CDM's preview endpoint for numeric file IDs.
+  if (!res.pdf && /^\d+$/.test(file.fileId) && hasWpLoggedInCookie(session.cookies)) {
+    const viewUrl = `${INTRANET_AJAX_URL}?action=cdm_view_file&id=${encodeURIComponent(file.fileId)}`;
+    const viewRes = await fetchWithJar(viewUrl, session.cookies, {
+      ajax: true,
+      referer: INTRANET_EXAMS_URL,
+    });
+    session = { ...session, cookies: viewRes.cookies };
+    const resolvedPdfUrl = extractPdfUrlFromHtml(viewRes.text, viewRes.url);
+    if (resolvedPdfUrl) {
+      res = await downloadWithHtmlFollow(resolvedPdfUrl, session.cookies);
+      session = { ...session, cookies: res.cookies };
+    }
   }
-  if (res.bytes.byteLength > MAX_DOWNLOAD_BYTES) {
+
+  if (!res.pdf) {
+    throw new Error(describeDownloadFailure(res.status, res.contentType, res.bytes, res.text));
+  }
+  saveIntranetSession(session);
+  const pdfBytes = res.pdf;
+  if (pdfBytes.byteLength > MAX_DOWNLOAD_BYTES) {
     throw new Error('This PDF exceeds 50 MB.');
   }
 
   const displayName = safeDownloadName(file.name);
-  await existing.write(res.bytes);
+  await existing.write(pdfBytes);
   const nextMap: DownloadedIntranetMap = {
     ...map,
     [file.fileId]: {
       fileId: file.fileId,
       fileName: displayName,
       localName,
-      sizeBytes: res.bytes.byteLength,
+      sizeBytes: pdfBytes.byteLength,
       savedAt: Date.now(),
       title: file.title,
       code: file.code,
@@ -700,8 +868,8 @@ async function ensureIntranetPdfLocal(file: IntranetFileItem): Promise<{
     uri: existing.uri,
     fileName: displayName,
     mimeType: 'application/pdf',
-    sizeBytes: res.bytes.byteLength,
-    bytes: res.bytes,
+    sizeBytes: pdfBytes.byteLength,
+    bytes: pdfBytes,
   };
 }
 

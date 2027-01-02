@@ -1,5 +1,12 @@
 import type { Subject } from '@/portal/types';
-import { extractWpUid, mergeSetCookies, parseCdmListing } from '../intranetApi';
+import {
+  describeDownloadFailure,
+  extractPdfBytes,
+  extractPdfUrlFromHtml,
+  extractWpUid,
+  mergeSetCookies,
+  parseCdmListing,
+} from '../intranetApi';
 
 jest.mock('@/features/google', () => ({ saveLocalToDownloadsOrShare: jest.fn() }));
 
@@ -97,5 +104,33 @@ describe('SRMAP Intranet SP CDM parser', () => {
     expect(f.sizeLabel).toBe('2.56MB');
     expect(f.matchedCurrentSem).toBe(true);
     expect(f.downloadUrl).toContain('cdm-download-file-id=');
+  });
+
+  it('strips leading BOM/whitespace before %PDF- and rejects non-PDF buffers', () => {
+    const prefix = [0xef, 0xbb, 0xbf, 0x0d, 0x0a, 0x20];
+    const header = Array.from('%PDF-1.7\n').map(c => c.charCodeAt(0));
+    const body = new Array(200).fill(0x20);
+    const bytes = new Uint8Array([...prefix, ...header, ...body]);
+    const pdf = extractPdfBytes(bytes);
+    expect(pdf).not.toBeNull();
+    expect(String.fromCharCode(...Array.from(pdf!.slice(0, 8)))).toBe('%PDF-1.7');
+    expect(extractPdfBytes(new Uint8Array(Array.from('<html>Error</html>').map(c => c.charCodeAt(0))))).toBeNull();
+  });
+
+  it('extracts same-origin PDF URLs from JS redirects, meta refresh, JSON, and viewer embeds', () => {
+    const pdfUrl = 'https://intranet.srmap.edu.in/wp-content/uploads/sp-cdm/320/exam.pdf';
+    expect(extractPdfUrlFromHtml(`<script>window.location='${pdfUrl}'</script>`)).toBe(pdfUrl);
+    expect(extractPdfUrlFromHtml(`<meta http-equiv="refresh" content="0;url=${pdfUrl}">`)).toBe(pdfUrl);
+    expect(extractPdfUrlFromHtml(`{"file":"${pdfUrl.replace(/\//g, '\\/')}"}`)).toBe(pdfUrl);
+    expect(extractPdfUrlFromHtml(`<iframe src="https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(pdfUrl)}"></iframe>`)).toBe(pdfUrl);
+    expect(extractPdfUrlFromHtml(`<script>window.location='https://evil.example.com/a.pdf'</script>`)).toBeNull();
+  });
+
+  it('formats concise diagnostic failure text without leaking token values', () => {
+    const msg = describeDownloadFailure(200, 'text/html; charset=UTF-8', null, '<p>Denied nonce=secret123</p>');
+    expect(msg).toContain('HTTP 200');
+    expect(msg).toContain('text/html');
+    expect(msg).toContain('Denied');
+    expect(msg).not.toContain('secret123');
   });
 });

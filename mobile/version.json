@@ -1,13 +1,13 @@
 {
-  "versionCode": 42,
-  "versionName": "1.1.5",
+  "versionCode": 43,
+  "versionName": "1.1.6",
   "apkUrl": "https://raw.githubusercontent.com/tejapampana09/Srmapi-Student-UI/main/Srmapi-Student-UI.apk",
-  "sha256": "a4fe3fc688c4cc990d34f0d37f7daef9e999cb84336d9a3728e8239a17cd8ea3",
-  "publishedAt": "2027-01-02T14:56:53+05:30",
+  "sha256": "2267f0824fca4233c116dae5d42dbe28ac6b6cda6b8b94d117d8397f792fc38e",
+  "publishedAt": "2027-01-02T15:16:44+05:30",
   "changelog": [
-    "Replaced SORA with pure SRMAP Intranet Question Papers (End Term & Mid Term folders, May 2026 to June 2023)",
-    "One-time encrypted Intranet login in Android SecureStore with silent auto-relogin & offline disk cache",
-    "Breadcrumbs, All / My Sem / Offline filters, End/Mid Term & variant badges, plus Home Global Search support",
-    "HD PDF preview (~1850-2100px) with Share / Open in PDF app & direct Downloads saving (follows Intranet redirects)"
+    "Fixed Intranet PDF downloads when WordPress returns Content-Type: text/html, BOM/whitespace before %PDF-, or Refresh/HTML/JS redirects",
+    "Added authenticated cdm_view_file fallback for numeric file IDs & bumped binary download timeout to 45s",
+    "Avoids unnecessary re-logins on non-auth download failures (only re-logs in on 401/403 or login page)",
+    "Shows safe HTTP status, content type, size, and snippet if a download is rejected"
   ]
 }
