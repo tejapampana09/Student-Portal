@@ -142,23 +142,3 @@ export function copyTextToClipboard(text: string): boolean {
   }
 }
 
-export async function hasCodeListenerPermission(): Promise<boolean> {
-  if (Platform.OS !== 'android') return false;
-  const mod = NativeModules.PortalTools;
-  if (!mod?.hasCodeListenerPermission) return false;
-  return Boolean(await mod.hasCodeListenerPermission());
-}
-
-export function openCodeListenerSettings(): void {
-  if (Platform.OS !== 'android') return;
-  NativeModules.PortalTools?.openCodeListenerSettings?.();
-}
-
-export function setCodeListenerEnabled(enabled: boolean): void {
-  if (Platform.OS !== 'android') return;
-  try {
-    NativeModules.PortalTools?.setCodeListenerEnabled?.(enabled);
-  } catch {
-    // Ignore when unavailable.
-  }
-}

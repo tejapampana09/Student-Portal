@@ -20,7 +20,6 @@ export interface Preferences {
   dueAlerts: boolean;
   messAlerts: boolean;
   morningBriefing: boolean;
-  whatsappCodeAction: boolean;
   classDnd: boolean;
   timetableAlerts: boolean;
   biometricLock: boolean;
@@ -40,7 +39,6 @@ const defaults: Preferences = {
   dueAlerts: true,
   messAlerts: true,
   morningBriefing: true,
-  whatsappCodeAction: false,
   classDnd: false,
   timetableAlerts: true,
   biometricLock: false,

@@ -20,7 +20,7 @@ import { session } from '@/portal/client';
 import { useRecord } from '@/records/records';
 import { isTab, TABS, type TabName } from '@/shared/config/tabs';
 import { pushWidgetSnapshot } from '@/shared/lib/homeWidget';
-import { setCodeListenerEnabled, setShakeCaptureEnabled, subscribeShakeCapture } from '@/shared/lib/quickTools';
+import { setShakeCaptureEnabled, subscribeShakeCapture } from '@/shared/lib/quickTools';
 import { createStyles } from '@/shared/lib/scale';
 import { useStore } from '@/shared/lib/store';
 import { BiometricGate } from '@/shared/ui/BiometricGate';
@@ -48,7 +48,6 @@ export function DashboardLayout() {
     dueAlerts,
     messAlerts,
     morningBriefing,
-    whatsappCodeAction,
     classDnd,
   } = usePreferences();
   const schedule = useRecord('schedule');
@@ -86,11 +85,6 @@ export function DashboardLayout() {
       setShakeCaptureEnabled(false);
     };
   }, [router, shakeToCapture]);
-
-  // Mirror optional WhatsApp/Telegram notification-listener preference to native SharedPreferences.
-  useEffect(() => {
-    setCodeListenerEnabled(whatsappCodeAction);
-  }, [whatsappCodeAction]);
 
   // Keep Android home screen widget fresh whenever attendance or timetable updates.
   useEffect(() => {

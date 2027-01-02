@@ -24,13 +24,13 @@ import { clearHistory } from '@/records/history';
 import { clearRecords, useRecord } from '@/records/records';
 import { APP_NAME, APP_VERSION, SUPPORT_EMAIL } from '@/shared/config/app';
 import { pushWidgetSnapshot } from '@/shared/lib/homeWidget';
-import { hasCodeListenerPermission, openCodeListenerSettings, setAndroidAlarm, setCodeListenerEnabled } from '@/shared/lib/quickTools';
+import { setAndroidAlarm } from '@/shared/lib/quickTools';
 import { createStyles } from '@/shared/lib/scale';
 import { useStore } from '@/shared/lib/store';
 import { Chips } from '@/shared/ui/Chips';
 import { Dialog } from '@/shared/ui/Dialog';
 import { Text } from '@/shared/ui/Text';
-import { AlarmClock, Bell, BellRing, CalendarClock, ChevronRight, Download, Fingerprint, GraduationCap, LogOut, MessageCircleCode, RefreshCw, ShieldAlert, Smartphone, Sun, Trash2, User, Utensils, VolumeX } from '@/shared/ui/icons';
+import { AlarmClock, Bell, BellRing, CalendarClock, ChevronRight, Download, Fingerprint, GraduationCap, LogOut, RefreshCw, ShieldAlert, Smartphone, Sun, Trash2, User, Utensils, VolumeX } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 import { useChromePadding } from '@/shared/ui/theme';
 import { setPreferences, usePreferences, type StartPage } from '@/storage/preferences';
@@ -59,7 +59,7 @@ export function SettingsScreen() {
   const router = useRouter();
   const chrome = useChromePadding();
   const { account } = useStore(session.state);
-  const { startPage, attendanceAlerts, classroomAlerts, dueAlerts, messAlerts, morningBriefing, whatsappCodeAction, classDnd, timetableAlerts, biometricLock, shakeToCapture, alarmLeadMinutes } = usePreferences();
+  const { startPage, attendanceAlerts, classroomAlerts, dueAlerts, messAlerts, morningBriefing, classDnd, timetableAlerts, biometricLock, shakeToCapture, alarmLeadMinutes } = usePreferences();
   const { value: schedule } = useRecord('schedule');
   const { value: attendance } = useRecord('attendance');
   const alarmPlan = planTomorrowAlarm(schedule, alarmLeadMinutes);
@@ -237,25 +237,6 @@ export function SettingsScreen() {
       toast.error(failure instanceof Error ? failure.message : 'Could not update morning briefing.');
     } finally {
       setTogglingBriefing(false);
-    }
-  };
-
-  const toggleWhatsappCodeAction = async (next: boolean) => {
-    if (next) {
-      const granted = await hasCodeListenerPermission();
-      if (!granted) {
-        openCodeListenerSettings();
-        toast.info('Enable Student Portal Code Reader in Notification Access, then switch this ON.');
-        return;
-      }
-      if (!(await ensureNotificationPermission())) return;
-      setCodeListenerEnabled(true);
-      setPreferences({ whatsappCodeAction: true });
-      toast.success('WhatsApp/Telegram code Submit button enabled!');
-    } else {
-      setCodeListenerEnabled(false);
-      setPreferences({ whatsappCodeAction: false });
-      toast.info('WhatsApp code notification action turned off.');
     }
   };
 
@@ -491,20 +472,6 @@ export function SettingsScreen() {
             trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
             thumbColor="#FFFFFF"
             accessibilityLabel="Morning briefing"
-          />
-        </View>
-        <View style={[styles.actionRow, styles.divider]}>
-          <MessageCircleCode size={18} color="#16A34A" />
-          <View style={styles.actionTextWrap}>
-            <Text style={styles.actionTitle}>WhatsApp code action</Text>
-            <Text style={styles.actionSub}>Show Submit button on WhatsApp/Telegram codes</Text>
-          </View>
-          <Switch
-            value={whatsappCodeAction}
-            onValueChange={value => void toggleWhatsappCodeAction(value)}
-            trackColor={{ false: '#CBD5E1', true: '#2563EB' }}
-            thumbColor="#FFFFFF"
-            accessibilityLabel="WhatsApp code action"
           />
         </View>
         <View style={[styles.actionRow, styles.divider]}>

@@ -89,7 +89,6 @@ export { default as BellRing } from 'lucide-react-native/icons/bell-ring';
 export { default as CalendarClock } from 'lucide-react-native/icons/calendar-clock';
 export { default as ClipboardPaste } from 'lucide-react-native/icons/clipboard-paste';
 export { default as Copy } from 'lucide-react-native/icons/clipboard-copy';
-export { default as MessageCircleCode } from 'lucide-react-native/icons/message-circle-code';
 export { default as QrCode } from 'lucide-react-native/icons/qr-code';
 export { default as ScanQrCode } from 'lucide-react-native/icons/scan-qr-code';
 export { default as Star } from 'lucide-react-native/icons/star';

@@ -1,14 +1,12 @@
 {
-  "versionCode": 38,
-  "versionName": "1.1.1",
+  "versionCode": 39,
+  "versionName": "1.1.2",
   "apkUrl": "https://raw.githubusercontent.com/tejapampana09/Srmapi-Student-UI/main/Srmapi-Student-UI.apk",
-  "sha256": "293c21d852a401ed00034c1a42804ca52350b235d9d1f5f8e047e50ec04fe1ab",
-  "publishedAt": "2027-01-02T03:52:00+05:30",
+  "sha256": "ba8d97efe3187ed85befb08af5feae3ed223cc2d80d067f385c80b2e77f1fde9",
+  "publishedAt": "2027-01-02T13:19:56+05:30",
   "changelog": [
-    "8:00 AM Morning Briefing notification (classes, breakfast, dues & low attendance)",
-    "PDF Reader upgrades: Resume Page, In-PDF Search & Star/Bookmarks",
-    "Auto Roll-No. Highlighter inside Classroom PDFs and Gmail circulars",
-    "Friends Free QR Timetable Compare (privacy-safe QR generator + scanner)",
-    "Clipboard code auto-paste + optional WhatsApp/Telegram Submit XXXX notification action"
+    "Play Protect fix: removed WhatsApp NotificationListenerService (BIND_NOTIFICATION_LISTENER_SERVICE)",
+    "Includes HTTPS + SHA-256 verified in-app APK updater, Capture dedupe & Classroom sync fixes",
+    "Kept Clipboard code auto-paste, Friends QR, Morning Briefing & same signing cert"
   ]
 }
