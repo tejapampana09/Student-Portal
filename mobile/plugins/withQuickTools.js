@@ -334,15 +334,17 @@ class PortalToolsModule(private val reactContext: ReactApplicationContext) :
   }
 
   @ReactMethod
-  fun downloadAndInstallApk(apkUrl: String, promise: Promise) {
+  fun downloadAndInstallVerifiedApk(apkUrl: String, sha256: String, promise: Promise) {
     thread(start = true, name = "portal-apk-updater") {
       var conn: HttpURLConnection? = null
+      var partial: File? = null
       try {
         var currentUrl = apkUrl
         var redirects = 0
-        while (redirects < 5) {
+        while (true) {
           conn?.disconnect()
           val url = URL(currentUrl)
+          require(url.protocol == "https") { "Update downloads require HTTPS." }
           val c = (url.openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = 20000
@@ -352,12 +354,13 @@ class PortalToolsModule(private val reactContext: ReactApplicationContext) :
           conn = c
           val code = c.responseCode
           if (code in listOf(301, 302, 303, 307, 308)) {
+            if (redirects >= 5) throw IllegalStateException("Too many update redirects.")
             val loc = c.getHeaderField("Location") ?: throw IllegalStateException("Redirect missing location.")
             currentUrl = URL(url, loc).toString()
             redirects += 1
             continue
           }
-          if (code !in 200..299) {
+          if (code != HttpURLConnection.HTTP_OK) {
             throw IllegalStateException("Download failed (HTTP $code).")
           }
           break
@@ -366,8 +369,8 @@ class PortalToolsModule(private val reactContext: ReactApplicationContext) :
         val activeConn = conn ?: throw IllegalStateException("Could not open connection.")
         val total = activeConn.contentLengthLong
         val updateDir = File(reactContext.cacheDir, "updates").apply { mkdirs() }
-        val apkFile = File(updateDir, "student-portal-update.apk")
-        if (apkFile.exists()) apkFile.delete()
+        val apkFile = File.createTempFile("portal-", ".part", updateDir)
+        partial = apkFile
 
         var received = 0L
         var lastEmit = 0L
@@ -387,21 +390,17 @@ class PortalToolsModule(private val reactContext: ReactApplicationContext) :
             }
           }
         }
-        if (received < 1024 * 100) {
+        if (received < 1024 * 100 || (total > 0L && received != total)) {
           throw IllegalStateException("Downloaded APK looks incomplete.")
         }
         emitProgress(received, if (total > 0L) total else received)
 
-        val status = launchApkInstaller(apkFile)
-        val result = Arguments.createMap().apply {
-          putString("status", status)
-          putString("path", apkFile.absolutePath)
-          putDouble("bytes", received.toDouble())
-        }
-        promise.resolve(result)
+        val verified = ApkVerifier.prepare(updateDir, sha256, apkFile)
+        promise.resolve(launchApkInstaller(verified))
       } catch (e: Throwable) {
         promise.reject("UPDATE_ERROR", e.message ?: "Failed to download update.")
       } finally {
+        partial?.delete()
         try {
           conn?.disconnect()
         } catch (_: Throwable) {
@@ -411,17 +410,14 @@ class PortalToolsModule(private val reactContext: ReactApplicationContext) :
   }
 
   @ReactMethod
-  fun installLocalApk(filePath: String, promise: Promise) {
-    try {
-      val file = File(filePath)
-      if (!file.exists()) {
-        promise.reject("MISSING_APK", "Downloaded update file was cleared. Please download again.")
-        return
+  fun installVerifiedApk(sha256: String, promise: Promise) {
+    thread(start = true, name = "portal-apk-verifier") {
+      try {
+        val verified = ApkVerifier.prepare(File(reactContext.cacheDir, "updates"), sha256, null)
+        promise.resolve(launchApkInstaller(verified))
+      } catch (e: Throwable) {
+        promise.reject("INSTALL_ERROR", e.message ?: "Could not launch Android installer.")
       }
-      val status = launchApkInstaller(file)
-      promise.resolve(status)
-    } catch (e: Throwable) {
-      promise.reject("INSTALL_ERROR", e.message ?: "Could not launch Android installer.")
     }
   }
 
@@ -928,6 +924,7 @@ module.exports = function withQuickTools(config) {
     write(javaDir, 'ClassDndReceiver.kt', DND_RECEIVER_KT);
     write(javaDir, 'CodeNotificationListener.kt', CODE_LISTENER_KT);
     write(javaDir, 'PortalToolsModule.kt', MODULE_KT);
+    fs.copyFileSync(path.join(__dirname, 'ApkVerifier.java'), path.join(javaDir, 'ApkVerifier.java'));
     write(javaDir, 'PortalToolsPackage.kt', PACKAGE_KT);
     return result;
   }]);

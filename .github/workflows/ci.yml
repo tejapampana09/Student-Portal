@@ -7,6 +7,32 @@ on:
     branches: [ main ]
 
 jobs:
+  mobile:
+    name: Mobile checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --ci --runInBand
+      - name: Test Android APK verification
+        run: |
+          javac -d "$RUNNER_TEMP" plugins/ApkVerifier.java native-tests/ApkVerifierTest.java
+          java -cp "$RUNNER_TEMP" com.srmap.studentportal.ApkVerifierTest
+
   validate:
     name: Build & Security Verification
     runs-on: ubuntu-latest
@@ -29,6 +55,9 @@ jobs:
 
       - name: Strict TypeScript Compilation Check
         run: npx tsc --noEmit
+
+      - name: Test timetable calendar exports
+        run: node --test tests/unit/calendar.test.mjs
 
       - name: Security Vulnerability Gate
         run: npm audit --audit-level=high

@@ -50,6 +50,19 @@ describe('accountPool', () => {
     expect(login).toHaveBeenCalledTimes(1);
   });
 
+  it('does not let a late keep-alive replace a newer session', async () => {
+    const { pool, send, saved, clock } = setup({ TEST: { id: 'old', usedAt: 0 } });
+    clock.now += 60 * 60 * 1000;
+    const example = { username: 'TEST', password: '' };
+    let finish!: (response: PortalResponse) => void;
+    send.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const warming = pool.prewarm(example);
+    await pool.request(example, REQUEST);
+    finish(answer('<p>Older report</p>'));
+    await warming;
+    expect(saved.get('TEST')?.id).toBe('TEST-fresh-1');
+  });
+
   it('does not replay a non-retryable request on an ambiguous response', async () => {
     const { pool, send, clock } = setup({ TEST: { id: 'old', usedAt: 0 } });
     clock.now += 60 * 60 * 1000;

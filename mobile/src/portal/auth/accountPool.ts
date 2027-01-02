@@ -148,7 +148,8 @@ export function createAccountPool({
     }
 
     if (response.status !== 200) throw new PortalError('server');
-    saveCached(key, { id: sessionId, usedAt: now() });
+    // A slow keep-alive may finish after another request renewed this account.
+    if (memory.get(key)?.id === sessionId) saveCached(key, { id: sessionId, usedAt: now() });
     return response;
   };
 

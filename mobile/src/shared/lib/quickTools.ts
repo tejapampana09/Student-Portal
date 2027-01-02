@@ -6,11 +6,7 @@ export interface ApkProgressEvent {
   percent: number;
 }
 
-export interface ApkDownloadResult {
-  status: 'INSTALLING' | 'NEEDS_PERMISSION';
-  path: string;
-  bytes: number;
-}
+type ApkInstallStatus = 'INSTALLING' | 'NEEDS_PERMISSION';
 
 export function setShakeCaptureEnabled(enabled: boolean): void {
   if (Platform.OS !== 'android') return;
@@ -52,26 +48,26 @@ export function subscribeApkProgress(onProgress: (event: ApkProgressEvent) => vo
   return () => sub.remove();
 }
 
-export async function downloadAndInstallApk(apkUrl: string): Promise<ApkDownloadResult> {
+export async function downloadAndInstallApk(apkUrl: string, sha256: string): Promise<ApkInstallStatus> {
   if (Platform.OS !== 'android') {
     throw new Error('In-app APK updates are supported on Android only.');
   }
   const mod = NativeModules.PortalTools;
-  if (!mod?.downloadAndInstallApk) {
-    throw new Error('In-app updater requires the installed Android APK (v34+).');
+  if (!mod?.downloadAndInstallVerifiedApk) {
+    throw new Error('This build does not support verified APK updates.');
   }
-  return (await mod.downloadAndInstallApk(apkUrl)) as ApkDownloadResult;
+  return mod.downloadAndInstallVerifiedApk(apkUrl, sha256);
 }
 
-export async function installLocalApk(filePath: string): Promise<'INSTALLING' | 'NEEDS_PERMISSION'> {
+export async function installLocalApk(sha256: string): Promise<ApkInstallStatus> {
   if (Platform.OS !== 'android') {
     throw new Error('In-app APK updates are supported on Android only.');
   }
   const mod = NativeModules.PortalTools;
-  if (!mod?.installLocalApk) {
+  if (!mod?.installVerifiedApk) {
     throw new Error('In-app installer is unavailable.');
   }
-  return (await mod.installLocalApk(filePath)) as 'INSTALLING' | 'NEEDS_PERMISSION';
+  return mod.installVerifiedApk(sha256);
 }
 
 export interface SavedDownloadResult {

@@ -6,8 +6,8 @@ import { toPortalError, type PortalError } from '@/portal/http/errors';
 import type { AttendanceSubject, Profile, Schedule } from '@/portal/types';
 import { getIsoDateString } from '@/shared/lib/dates';
 import { useStore } from '@/shared/lib/store';
-import { readJson, removeFolder, writeJson } from '@/storage/files';
 import { nameAccount } from '@/storage/vault';
+import { clearCachedRecords, readCachedRecord, recordName, writeCachedRecord } from './cache';
 import { isDue, nextCheck, shouldLoadOnOpen } from './freshness';
 import { recordHistory } from './history';
 import { notifyAttendanceChanges } from './attendanceAlerts';
@@ -25,29 +25,14 @@ export interface RecordView<T> extends Entry<T> {
   refresh: () => Promise<void>;
 }
 
-interface Saved<T> {
-  version: number;
-  savedAt: number;
-  value: T;
-}
-
-const VERSION = 1;
 const EMPTY: Entry<never> = { value: undefined, savedAt: 0, loading: false, error: null };
 const entries = new Map<string, Entry<unknown>>();
 const listeners = new Map<string, Set<() => void>>();
 const running = new Map<string, Promise<void>>();
 const startedAt = new Map<string, number>();
 
-function folder(account: string): string[] {
-  return ['records', account.toUpperCase()];
-}
-
-function fileName(key: ResourceKey, part: string): string {
-  return part ? `${key}-${part}` : key;
-}
-
 function idOf(account: string, key: ResourceKey, part: string): string {
-  return `${account.toUpperCase()}/${fileName(key, part)}`;
+  return `${account.toUpperCase()}/${recordName(key, part)}`;
 }
 
 function publish(id: string, entry: Entry<unknown>): void {
@@ -60,8 +45,8 @@ function getEntry<K extends ResourceKey>(account: string | null, key: K, part: s
   const id = idOf(account, key, part);
   const known = entries.get(id);
   if (known) return known as Entry<ResourceValues[K]>;
-  const saved = readJson<Saved<ResourceValues[K]>>('cache', folder(account), fileName(key, part));
-  const entry: Entry<ResourceValues[K]> = saved?.version === VERSION ? { value: saved.value, savedAt: saved.savedAt, loading: false, error: null } : EMPTY;
+  const saved = readCachedRecord(account, key, part);
+  const entry: Entry<ResourceValues[K]> = saved ? { value: saved.value, savedAt: saved.savedAt, loading: false, error: null } : EMPTY;
   entries.set(id, entry);
   return entry;
 }
@@ -96,7 +81,7 @@ export function load<K extends ResourceKey>(key: K, part = '', quiet = false): P
     const value = keepSame(previous, loaded);
     const savedAt = Date.now();
     publish(id, { value, savedAt, loading: false, error: null });
-    void writeJson('cache', folder(account), fileName(key, part), { version: VERSION, savedAt, value } satisfies Saved<unknown>);
+    void writeCachedRecord(account, key, part, savedAt, value);
     afterLoad(account, key, previous, value);
   }).catch((error: unknown) => {
     const known = toPortalError(error);
@@ -146,7 +131,7 @@ export function peek<K extends ResourceKey>(key: K): ResourceValues[K] | undefin
 
 export function clearRecords(account: string): void {
   const prefix = `${account.toUpperCase()}/`;
-  removeFolder('cache', folder(account));
+  clearCachedRecords(account);
   [...entries.keys()].filter(id => id.startsWith(prefix)).forEach(id => publish(id, EMPTY));
 }
 

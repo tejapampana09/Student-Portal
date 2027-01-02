@@ -2,25 +2,12 @@ import { Platform } from 'react-native';
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { syncMessReminders } from '@/features/mess';
-import { readJson } from '@/storage/files';
+import { readCachedRecord } from '@/records/cache';
 import { getPreferences } from '@/storage/preferences';
-import type { AttendanceSubject, Schedule } from '@/portal/types';
+import { vault } from '@/storage/vault';
 import { checkClassroomUpdatesSilently } from './classroomSync';
-import { syncDueDateReminders } from './dueReminders';
-import { getConnectedGoogleProfile } from './googleAuth';
-import { loadClassroomCache } from './googleCache';
 
 export const CLASSROOM_BG_TASK = 'classroom-background-sync';
-
-function loadSavedPortalRecords(): { schedule?: Schedule; attendance?: AttendanceSubject[] } {
-  const vault = readJson<{ accounts?: { username: string }[] }>('document', [], 'accounts');
-  const username = vault?.accounts?.[0]?.username;
-  if (!username) return {};
-  const folder = ['records', username.toUpperCase()];
-  const schedule = readJson<{ value?: Schedule }>('cache', folder, 'schedule')?.value;
-  const attendance = readJson<{ value?: AttendanceSubject[] }>('cache', folder, 'attendance')?.value;
-  return { schedule, attendance };
-}
 
 // Must execute at module top level so Android WorkManager can invoke it from a headless JS context.
 if (Platform.OS === 'android') {
@@ -29,19 +16,15 @@ if (Platform.OS === 'android') {
       TaskManager.defineTask(CLASSROOM_BG_TASK, async () => {
         try {
           const prefs = getPreferences();
-          const { schedule, attendance } = loadSavedPortalRecords();
-          if (prefs.classroomAlerts) {
-            await checkClassroomUpdatesSilently({
-              subjects: schedule?.subjects,
-              attendance,
-              force: true,
-            });
-          }
-          if (prefs.dueAlerts) {
-            const email = getConnectedGoogleProfile()?.email ?? '';
-            const cached = loadClassroomCache(email);
-            if (cached?.courses.length) {
-              await syncDueDateReminders(cached.courses, schedule?.subjects, attendance);
+          if (prefs.classroomAlerts || prefs.dueAlerts) {
+            // The active login can change between runs. A saved account may be signed out.
+            const username = vault.read().credentials?.username;
+            if (username) {
+              await checkClassroomUpdatesSilently({
+                subjects: readCachedRecord(username, 'schedule')?.value?.subjects,
+                attendance: readCachedRecord(username, 'attendance')?.value,
+                force: true,
+              });
             }
           }
           if (prefs.messAlerts) {

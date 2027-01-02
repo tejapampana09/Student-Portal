@@ -2,6 +2,31 @@ import { parseSubject, TIME_SLOTS } from "@/shared/utils/timetable";
 import academicCalendar from "@/static/academic_calendar.json";
 import { DateTime } from "luxon";
 
+const CAMPUS_ZONE = "Asia/Kolkata";
+
+function teachingWindow(today: DateTime) {
+  const terms = [
+    academicCalendar.oddSemesterData,
+    academicCalendar.evenSemesterData,
+    academicCalendar.summerTermData,
+  ];
+  for (const term of terms) {
+    const dateOf = (label: string) => {
+      const date = term.find(entry => entry.details === label)?.date.split(" - ")[0];
+      return date ? DateTime.fromFormat(date, "dd.MM.yyyy", { zone: CAMPUS_ZONE }) : null;
+    };
+    const start = dateOf("Commencement of Classes");
+    // The summer calendar publishes an exam window instead of a final teaching day.
+    const end = dateOf("Last Day of Teaching") ??
+      dateOf("Window for Summer Term Examinations")?.minus({ days: 1 });
+    if (!start?.isValid || !end?.isValid || end < start || end < today) continue;
+    return { start: DateTime.max(start, today), end };
+  }
+
+  // Keep exports finite while waiting for the next academic calendar.
+  return { start: today, end: today.plus({ weeks: 16 }).minus({ days: 1 }) };
+}
+
 export interface ClassEvent {
   day: string;
   dayIndex: number; // 1 = Monday, ..., 5 = Friday
@@ -53,11 +78,12 @@ export function generateICS(timetable: any[], subjects: any[] = [], studentName 
     });
   });
 
-  // Calculate the first upcoming Monday for the base recurrence start
-  let baseDate = DateTime.now().setZone("Asia/Kolkata").startOf("week");
-  const untilDateStr = "20261231T235959Z";
+  const now = DateTime.now().setZone(CAMPUS_ZONE);
+  const { start, end } = teachingWindow(now.startOf("day"));
+  const untilDateStr = end.endOf("day").toUTC().toFormat("yyyyLLdd'T'HHmmss'Z'");
+  const dtStamp = now.toUTC().toFormat("yyyyLLdd'T'HHmmss'Z'");
 
-  let icsLines: string[] = [
+  const icsLines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//SRMAP Student Portal//Academic Timetable//EN",
@@ -79,13 +105,13 @@ export function generateICS(timetable: any[], subjects: any[] = [], studentName 
     const startHM = parseHourMin(startStr);
     const endHM = parseHourMin(endStr);
 
-    const eventDate = baseDate.plus({ days: ev.dayIndex - 1 });
+    const eventDate = start.plus({ days: (ev.dayIndex - start.weekday + 7) % 7 });
+    if (eventDate > end) return;
     const startDT = eventDate.set({ hour: startHM.h, minute: startHM.m, second: 0 });
     const endDT = eventDate.set({ hour: endHM.h, minute: endHM.m, second: 0 });
 
     const dtStart = startDT.toFormat("yyyyLLdd'T'HHmmss");
     const dtEnd = endDT.toFormat("yyyyLLdd'T'HHmmss");
-    const dtStamp = DateTime.now().setZone("utc").toFormat("yyyyLLdd'T'HHmmss'Z'");
     const uid = `srmap-class-${ev.code.replace(/[^a-zA-Z0-9]/g, "")}-${ev.day}-${ev.slotIndex}-${idx}@srmap.portal`;
 
     icsLines.push(
@@ -116,10 +142,9 @@ export function generateICS(timetable: any[], subjects: any[] = [], studentName 
   allHolidays.forEach((h, hIdx) => {
     try {
       const [d, m, y] = h.date.split(".").map(Number);
-      const holDate = DateTime.local(y, m, d, { zone: "Asia/Kolkata" });
+      const holDate = DateTime.local(y, m, d, { zone: CAMPUS_ZONE });
       const dateStr = holDate.toFormat("yyyyLLdd");
       const nextDateStr = holDate.plus({ days: 1 }).toFormat("yyyyLLdd");
-      const dtStamp = DateTime.now().setZone("utc").toFormat("yyyyLLdd'T'HHmmss'Z'");
       const uid = `srmap-holiday-${h.date}-${hIdx}@srmap.portal`;
 
       icsLines.push(

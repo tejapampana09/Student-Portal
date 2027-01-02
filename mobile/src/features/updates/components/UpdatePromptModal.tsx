@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, TouchableOpacity, View } from 'react-native';
 import {
   downloadAndInstallApk,
   installLocalApk,
@@ -8,7 +8,7 @@ import {
 } from '@/shared/lib/quickTools';
 import { createStyles } from '@/shared/lib/scale';
 import { Text } from '@/shared/ui/Text';
-import { Download, ExternalLink, Sparkles, X } from '@/shared/ui/icons';
+import { Download, Sparkles, X } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 import {
   checkForAppUpdate,
@@ -28,10 +28,16 @@ interface UpdatePromptModalProps {
   onSnooze?: () => void;
 }
 
-export function UpdatePromptModal({ update, onClose, onSnooze }: UpdatePromptModalProps) {
+export function UpdatePromptModal(props: UpdatePromptModalProps) {
+  if (!props.update) return null;
+  return <UpdateDialog key={props.update.sha256} {...props} update={props.update} />;
+}
+
+function UpdateDialog({ update, onClose, onSnooze }: UpdatePromptModalProps & { update: RemoteAppUpdate }) {
+  const busy = useRef(false);
   const [downloading, setDownloading] = useState(false);
   const [progress, setProgress] = useState<ApkProgressEvent | null>(null);
-  const [downloadedPath, setDownloadedPath] = useState<string | null>(null);
+  const [downloaded, setDownloaded] = useState(false);
   const [needsPermission, setNeedsPermission] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,57 +49,45 @@ export function UpdatePromptModal({ update, onClose, onSnooze }: UpdatePromptMod
   }, []);
 
   const handleUpdateNow = async () => {
-    if (!update || downloading) return;
+    if (busy.current) return;
+    busy.current = true;
     setError(null);
-
-    if (downloadedPath && needsPermission) {
-      try {
-        const status = await installLocalApk(downloadedPath);
-        setNeedsPermission(status === 'NEEDS_PERMISSION');
-        if (status === 'INSTALLING') {
-          toast.success('Opening Android installer…');
-        }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Could not open installer.');
-      }
-      return;
-    }
-
     setDownloading(true);
-    setProgress({ received: 0, total: 0, percent: 0 });
+    setProgress(null);
     try {
-      const res = await downloadAndInstallApk(update.apkUrl);
-      setDownloadedPath(res.path);
-      if (res.status === 'NEEDS_PERMISSION') {
-        setNeedsPermission(true);
+      const status = downloaded
+        ? await installLocalApk(update.sha256)
+        : await downloadAndInstallApk(update.apkUrl, update.sha256);
+      setDownloaded(true);
+      setNeedsPermission(status === 'NEEDS_PERMISSION');
+      if (status === 'NEEDS_PERMISSION') {
         toast.info('Allow "Install unknown apps" for Student Portal, then tap Install Now.');
       } else {
-        setNeedsPermission(false);
-        toast.success('Update downloaded! Follow Android install prompt.');
+        toast.success('Opening Android installer…');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Download failed. Please retry.');
+      setDownloaded(false);
+      setNeedsPermission(false);
+      setError(err instanceof Error ? err.message : 'Could not verify the update. Please retry.');
     } finally {
+      busy.current = false;
       setDownloading(false);
     }
   };
 
   const handleLater = () => {
-    if (downloading) return;
+    if (busy.current) return;
     if (onSnooze) onSnooze();
     onClose();
   };
 
-  const openFallbackBrowser = () => {
-    if (!update?.apkUrl) return;
-    Linking.openURL(update.apkUrl).catch(() => toast.error('Could not open download link.'));
-  };
-
   const pct = progress?.percent && progress.percent > 0 ? Math.min(100, Math.round(progress.percent)) : 0;
+  const verifying = downloaded || (progress?.percent ?? 0) >= 100;
+  const busyLabel = verifying ? 'Verifying APK…' : 'Downloading APK…';
   const installedCode = getInstalledVersionCode();
 
   return (
-    <Modal visible={!!update} transparent animationType="fade" statusBarTranslucent onRequestClose={handleLater}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={handleLater}>
       <View style={styles.backdrop}>
         <View style={styles.card}>
           <View style={styles.topRow}>
@@ -108,15 +102,13 @@ export function UpdatePromptModal({ update, onClose, onSnooze }: UpdatePromptMod
           </View>
 
           <Text style={styles.title}>New Update Available</Text>
-          {update ? (
-            <View style={styles.versionPill}>
-              <Text style={styles.versionText}>
-                Build {installedCode} → Build {update.versionCode} ({update.versionName})
-              </Text>
-            </View>
-          ) : null}
+          <View style={styles.versionPill}>
+            <Text style={styles.versionText}>
+              Build {installedCode} → Build {update.versionCode} ({update.versionName})
+            </Text>
+          </View>
 
-          {update?.changelog.length ? (
+          {update.changelog.length ? (
             <View style={styles.changelog}>
               {update.changelog.slice(0, 6).map((line, i) => (
                 <Text key={i} style={styles.changeItem}>• {line}</Text>
@@ -124,7 +116,7 @@ export function UpdatePromptModal({ update, onClose, onSnooze }: UpdatePromptMod
             </View>
           ) : null}
 
-          {downloading ? (
+          {downloading && !verifying ? (
             <View style={styles.progressBox}>
               <View style={styles.progressTrack}>
                 <View style={[styles.progressFill, { width: `${Math.max(4, pct)}%` }]} />
@@ -155,11 +147,7 @@ export function UpdatePromptModal({ update, onClose, onSnooze }: UpdatePromptMod
               <Download size={16} color="#FFFFFF" />
             )}
             <Text style={styles.primaryText}>
-              {downloading
-                ? 'Downloading APK…'
-                : downloadedPath
-                  ? 'Install Now'
-                  : 'Update Now'}
+              {downloading ? busyLabel : downloaded ? 'Install Now' : 'Update Now'}
             </Text>
           </TouchableOpacity>
 
@@ -167,12 +155,6 @@ export function UpdatePromptModal({ update, onClose, onSnooze }: UpdatePromptMod
             <TouchableOpacity style={styles.laterBtn} disabled={downloading} onPress={handleLater}>
               <Text style={styles.laterText}>Later</Text>
             </TouchableOpacity>
-            {error ? (
-              <TouchableOpacity style={styles.linkBtn} onPress={openFallbackBrowser}>
-                <ExternalLink size={13} color="#2563EB" />
-                <Text style={styles.linkText}>Browser Download</Text>
-              </TouchableOpacity>
-            ) : null}
           </View>
         </View>
       </View>
@@ -184,7 +166,7 @@ export function UpdatePromptHost({ active }: { active: boolean }) {
   const [update, setUpdate] = useState<RemoteAppUpdate | null>(null);
 
   const check = useCallback(async () => {
-    const found = await checkForAppUpdate({ ignoreSnooze: false });
+    const found = await checkForAppUpdate().catch(() => null);
     if (found) setUpdate(found);
   }, []);
 
@@ -229,6 +211,4 @@ const styles = createStyles({
   bottomActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18 },
   laterBtn: { paddingVertical: 6, paddingHorizontal: 14 },
   laterText: { fontSize: 13, fontWeight: '600', color: '#64748B' },
-  linkBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 6 },
-  linkText: { fontSize: 12, fontWeight: '600', color: '#2563EB' },
 });
