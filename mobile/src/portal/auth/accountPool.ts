@@ -131,12 +131,17 @@ export function createAccountPool({
   const request: AccountPool['request'] = async (credentials, req) => {
     const key = keyFor(credentials.username);
     const cached = getCached(key);
-    let sessionId = cached?.id ?? (await replace(credentials, null));
+    const renewal = renewals.get(key);
+    let sessionId = renewal ? await renewal : cached?.id ?? await replace(credentials, null);
     const usedAt = cached?.id === sessionId ? cached.usedAt : now();
 
     let response = await deliver(req, sessionId);
 
     if (looksDead(response, sessionId, usedAt)) {
+      // Never replay a write based only on the age of the cached session.
+      if (!req.retry && (response.status >= 500 || !isExpired(response))) {
+        throw new PortalError('server');
+      }
       sessionId = await replace(credentials, sessionId);
       response = await deliver(req, sessionId);
       if (isExpired(response)) throw new PortalError('expired');

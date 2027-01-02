@@ -27,6 +27,23 @@ function setup(live: LiveSession | null = { id: 'old', usedAt: 0 }) {
 }
 
 describe('session', () => {
+  it('waits for a renewal already in progress before sending', async () => {
+    const { session, login, send } = setup();
+    const renewal = session.renew();
+    const pending = session.request({ ...REQUEST, retry: false });
+    await Promise.all([renewal, pending]);
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls.map(([request]) => request.sessionId)).toEqual(['fresh']);
+  });
+
+  it('does not replay a non-retryable request after an ambiguous server error', async () => {
+    const { session, send, clock } = setup();
+    clock.now += 60 * 60 * 1000;
+    send.mockResolvedValue(answer('', 503));
+    await expect(session.request({ ...REQUEST, retry: false })).rejects.toMatchObject({ kind: 'server' });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('uses the saved session without signing in again', async () => {
     const { session, send, login } = setup({ id: 'fresh', usedAt: 0 });
     await session.request(REQUEST);

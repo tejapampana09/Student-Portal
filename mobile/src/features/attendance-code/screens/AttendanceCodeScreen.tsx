@@ -20,7 +20,11 @@ import { getSavedAccounts, sameAccount, type SavedAccount } from '@/storage/vaul
 import { extractAttendanceCode } from '../lib/codeExtract';
 
 type Notice = { good: boolean; text: string };
-type MultiResult = { username: string; success: boolean; message: string };
+type MultiResult = {
+  username: string;
+  status: 'Sending' | 'Success' | 'Check' | 'Failed';
+  message: string;
+};
 
 export function AttendanceCodeScreen() {
   const chrome = useChromePadding();
@@ -29,7 +33,9 @@ export function AttendanceCodeScreen() {
   const { account: activeAccount } = useStore(session.state);
   const today = useRecord('today');
   const [code, setCode] = useState('');
-  const [clipCode, setClipCode] = useState<string | null>(null);
+  const [clipboardValue, setClipCode] = useState<string | null>(null);
+  const clipCode = clipboardValue !== code ? clipboardValue : null;
+  const submitting = useRef(false);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>(getSavedAccounts);
@@ -38,11 +44,12 @@ export function AttendanceCodeScreen() {
   const [addOpen, setAddOpen] = useState(false);
   const records = today.value ?? [];
 
+  // Only focus/resume may read the clipboard. Editing the input must not
+  // restart the focus effect or clear the previous submission result.
   const checkClipboard = useCallback(async () => {
-    const raw = await readClipboardText();
-    const detected = extractAttendanceCode(raw, false);
-    setClipCode(detected && detected !== code ? detected : null);
-  }, [code]);
+    const raw = await readClipboardText().catch(() => '');
+    setClipCode(extractAttendanceCode(raw, false));
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -79,14 +86,14 @@ export function AttendanceCodeScreen() {
 
   // Auto-hide transient submission status like SRM HRDSystem (6s success, 8s failure).
   useEffect(() => {
-    if (!notice && !multiResults.length) return;
-    const allGood = (notice ? notice.good : true) && multiResults.every(r => r.success);
+    if (sending || (!notice && !multiResults.length)) return;
+    const allGood = (notice ? notice.good : true) && multiResults.every(r => r.status === 'Success');
     const id = setTimeout(() => {
       setNotice(null);
       setMultiResults([]);
     }, allGood ? 6000 : 8000);
     return () => clearTimeout(id);
-  }, [notice, multiResults]);
+  }, [notice, multiResults, sending]);
 
   // Open keyboard automatically when triggered from Android Quick Settings Tile or Shake-to-Capture.
   useEffect(() => {
@@ -99,10 +106,11 @@ export function AttendanceCodeScreen() {
 
   // Pre-fill code when launched from WhatsApp/Telegram notification action button (`Submit XXXX`).
   useEffect(() => {
-    if (!incomingCode) return;
+    if (!incomingCode || submitting.current) return;
     const parsed = extractAttendanceCode(incomingCode, false);
     if (!parsed) return;
     const id = setTimeout(() => {
+      if (submitting.current) return;
       setCode(parsed);
       setClipCode(null);
       toast.info(`Code ${parsed} ready — tap Mark Attendance!`);
@@ -160,93 +168,86 @@ export function AttendanceCodeScreen() {
   const isGoodOutcome = (outcome: CodeOutcome) => outcome.status === 'captured' || outcome.status === 'already';
 
   const submit = async () => {
-    if (sending) return;
+    // Keyboard submit and a button tap may arrive before React commits the disabled state.
+    if (submitting.current) return;
     if (!code) {
       setNotice({ good: false, text: 'Enter the code first.' });
       return;
     }
-
-    const targets = selectedTargets.length
-      ? selectedTargets
-      : activeAccount
-        ? savedAccounts.filter(acc => sameAccount(acc.username, activeAccount))
-        : [];
-
-    if (!targets.length && !activeAccount) {
+    const targets = selectedTargets.map(({ username, password }) => {
+      const isCurrent = !!activeAccount && sameAccount(username, activeAccount);
+      return {
+        username,
+        isCurrent,
+        send: isCurrent
+          ? () => submitAttendanceCode(code)
+          : () => submitAttendanceCodeForAccount({ username, password }, code),
+      };
+    });
+    // Never replace an explicitly empty selection with an unintended account.
+    if (!targets.length && activeAccount && savedAccounts.length <= 1) {
+      targets.push({ username: activeAccount, isCurrent: true, send: () => submitAttendanceCode(code) });
+    }
+    if (!targets.length) {
       setNotice({ good: false, text: 'Select at least one account.' });
       return;
     }
-
-    Keyboard.dismiss();
+    const singleActive = targets.length === 1 && targets[0].isCurrent;
+    submitting.current = true;
     setSending(true);
     setNotice(null);
-    setMultiResults([]);
+    setClipCode(null);
+    const initial = targets.map(({ username }): MultiResult =>
+      ({ username, status: 'Sending', message: 'Waiting for confirmation…' }));
+    setMultiResults(singleActive ? [] : initial);
+    Keyboard.dismiss();
 
-    // Single active account path (fast, zero extra login)
-    if (targets.length <= 1 && (!targets.length || (activeAccount && sameAccount(targets[0].username, activeAccount)))) {
-      try {
-        const outcome = await submitAttendanceCode(code);
-        track('attendance_code', { result: outcome.status });
-        const good = isGoodOutcome(outcome);
-        setNotice({ good, text: outcome.message });
-        if (good) {
-          setCode('');
-          toast.success(outcome.message);
-        }
-        if (good || outcome.status === 'unreadable') void today.refresh();
-        if (good) void load('attendance', '', true);
-      } catch (error) {
-        const known = toPortalError(error);
-        track('attendance_code', { result: known.kind });
-        const uncertain = known.kind === 'timeout' || known.kind === 'offline' || known.kind === 'connection';
-        setNotice({ good: false, text: uncertain ? `${known.message} Your code is still here. Check today's list before sending it again.` : known.message });
-        if (uncertain) void today.refresh();
-      } finally {
-        setSending(false);
-      }
-      return;
-    }
-
-    // Multi-account parallel submission path
-    let anyUncertain = false;
-    let activeSucceeded = false;
     try {
-      const results = await Promise.all(
-        targets.map(async (acc): Promise<MultiResult> => {
-          const isCurrent = !!activeAccount && sameAccount(acc.username, activeAccount);
-          try {
-            const outcome = isCurrent
-              ? await submitAttendanceCode(code)
-              : await submitAttendanceCodeForAccount({ username: acc.username, password: acc.password }, code);
-            track('attendance_code', { result: outcome.status, multi: 1 });
-            const good = isGoodOutcome(outcome);
-            if (isCurrent && good) activeSucceeded = true;
-            if (outcome.status === 'unreadable') anyUncertain = true;
-            return { username: acc.username, success: good, message: outcome.message };
-          } catch (error) {
-            const known = toPortalError(error);
-            track('attendance_code', { result: known.kind, multi: 1 });
-            if (known.kind === 'timeout' || known.kind === 'offline' || known.kind === 'connection') anyUncertain = true;
-            return { username: acc.username, success: false, message: known.message };
-          }
-        })
-      );
+      const results = await Promise.all(targets.map(async ({ username, isCurrent, send }, index): Promise<MultiResult> => {
+        let result: MultiResult;
+        try {
+          const outcome = await send();
+          track('attendance_code', { result: outcome.status, ...(!singleActive && { multi: 1 }) });
+          result = {
+            username,
+            status: isGoodOutcome(outcome) ? 'Success' : outcome.status === 'unreadable' ? 'Check' : 'Failed',
+            message: outcome.message,
+          };
+        } catch (error) {
+          const known = toPortalError(error);
+          track('attendance_code', { result: known.kind, ...(!singleActive && { multi: 1 }) });
+          const uncertain = ['timeout', 'offline', 'connection', 'server', 'format'].includes(known.kind);
+          result = {
+            username,
+            status: uncertain ? 'Check' : 'Failed',
+            message: uncertain ? 'No confirmation. Check attendance before sending again.' : known.message,
+          };
+        }
 
-      setMultiResults(results);
-      const okCount = results.filter(r => r.success).length;
-      if (okCount === results.length) {
-        setCode('');
-        toast.success(`Captured for all ${results.length} accounts!`);
+        if (!singleActive) {
+          // Publish individual replies immediately, keeping the original display order.
+          setMultiResults(rows => rows.map((row, i) => i === index ? result : row));
+        }
+        if (isCurrent && result.status !== 'Failed') void today.refresh();
+        if (isCurrent && result.status === 'Success') void load('attendance', '', true);
+        return result;
+      }));
+
+      const okCount = results.filter(row => row.status === 'Success').length;
+      const allGood = okCount === results.length;
+      if (allGood) setCode(current => current === code ? '' : current);
+      if (singleActive) {
+        setNotice({ good: allGood, text: results[0].message });
+        if (allGood) toast.success(results[0].message);
+      } else if (allGood) {
+        toast.success(`Captured for all ${okCount} accounts!`);
       } else if (okCount > 0) {
-        setCode('');
-        toast.info(`Captured for ${okCount} of ${results.length} accounts.`);
+        toast.info(`Confirmed for ${okCount} of ${results.length} accounts. Check the remaining results.`);
       } else {
-        toast.error(results[0]?.message || 'Could not capture attendance.');
+        toast.error(results[0].message);
       }
-
-      if (activeSucceeded || anyUncertain) void today.refresh();
-      if (activeSucceeded) void load('attendance', '', true);
     } finally {
+      submitting.current = false;
       setSending(false);
     }
   };
@@ -272,7 +273,7 @@ export function AttendanceCodeScreen() {
               <Text style={styles.multiBadgeText}>Multi ({savedAccounts.length})</Text>
             </View>
           ) : (
-            <TouchableOpacity style={styles.addChip} activeOpacity={0.78} onPress={() => setAddOpen(true)} accessibilityRole="button" accessibilityLabel="Add account for multi-capture">
+            <TouchableOpacity style={styles.addChip} activeOpacity={0.78} disabled={sending} onPress={() => setAddOpen(true)} accessibilityRole="button" accessibilityLabel="Add account for multi-capture">
               <Plus size={13} color="#2563EB" />
               <Text style={styles.addChipText}>Add</Text>
             </TouchableOpacity>
@@ -288,7 +289,7 @@ export function AttendanceCodeScreen() {
                   Submit for Accounts ({selectedTargets.length}/{savedAccounts.length})
                 </Text>
               </View>
-              <TouchableOpacity onPress={toggleAll} hitSlop={8} accessibilityRole="button">
+              <TouchableOpacity disabled={sending} onPress={toggleAll} hitSlop={8} accessibilityRole="button">
                 <Text style={styles.multiLink}>
                   {selectedTargets.length === savedAccounts.length ? 'Only Active' : 'Select All'}
                 </Text>
@@ -304,9 +305,10 @@ export function AttendanceCodeScreen() {
                     key={acc.username}
                     style={[styles.accChip, selected && styles.accChipActive]}
                     activeOpacity={0.78}
+                    disabled={sending}
                     onPress={() => toggleAccount(acc.username)}
                     accessibilityRole="checkbox"
-                    accessibilityState={{ checked: selected }}
+                    accessibilityState={{ checked: selected, disabled: sending }}
                   >
                     <View style={[styles.chipDot, selected ? styles.chipDotActive : styles.chipDotIdle]} />
                     <Text style={[styles.accChipText, selected && styles.accChipTextActive]}>
@@ -320,7 +322,7 @@ export function AttendanceCodeScreen() {
               })}
 
               {canAddMore ? (
-                <TouchableOpacity style={styles.addChip} activeOpacity={0.78} onPress={() => setAddOpen(true)} accessibilityRole="button">
+                <TouchableOpacity style={styles.addChip} activeOpacity={0.78} disabled={sending} onPress={() => setAddOpen(true)} accessibilityRole="button">
                   <Plus size={13} color="#2563EB" />
                   <Text style={styles.addChipText}>Add</Text>
                 </TouchableOpacity>
@@ -332,7 +334,7 @@ export function AttendanceCodeScreen() {
         <View style={styles.form}>
           <View style={styles.labelRow}>
             <Text style={styles.fieldLabel}>ATTENDANCE CODE</Text>
-            {clipCode ? (
+            {!sending && clipCode ? (
               <TouchableOpacity
                 style={styles.clipChip}
                 activeOpacity={0.8}
@@ -391,22 +393,22 @@ export function AttendanceCodeScreen() {
             <View style={styles.resultsCard}>
               <View style={styles.resultsHeaderRow}>
                 <Text style={styles.resultsHead}>SUBMISSION STATUS</Text>
-                <TouchableOpacity onPress={clearStatus} hitSlop={8} accessibilityRole="button" accessibilityLabel="Dismiss submission status">
+                <TouchableOpacity disabled={sending} onPress={clearStatus} hitSlop={8} accessibilityRole="button" accessibilityLabel="Dismiss submission status">
                   <X size={15} color="#64748B" />
                 </TouchableOpacity>
               </View>
               {multiResults.map((res, idx) => (
                 <View key={res.username} style={[styles.resultRow, idx > 0 && styles.resultDivider]}>
                   <View style={styles.resultLeft}>
-                    <View style={[styles.resultDot, res.success ? styles.dotGood : styles.dotBad]} />
+                    <View style={[styles.resultDot, res.status === 'Success' ? styles.dotGood : res.status === 'Failed' ? styles.dotBad : styles.dotNeutral]} />
                     <View style={styles.resultMeta}>
                       <Text style={styles.resultUser}>{res.username}</Text>
-                      <Text style={styles.resultMsg} numberOfLines={2}>{res.message}</Text>
+                      <Text style={styles.resultMsg} accessibilityLiveRegion="polite">{res.message}</Text>
                     </View>
                   </View>
-                  <View style={[styles.badge, res.success ? styles.present : styles.absent]}>
-                    <Text style={[styles.badgeText, res.success ? styles.good : styles.bad]}>
-                      {res.success ? 'Success' : 'Failed'}
+                  <View style={[styles.badge, res.status === 'Success' ? styles.present : res.status === 'Failed' ? styles.absent : styles.pending]}>
+                    <Text style={[styles.badgeText, res.status === 'Success' ? styles.good : res.status === 'Failed' ? styles.bad : styles.pendingText]}>
+                      {res.status}
                     </Text>
                   </View>
                 </View>
@@ -490,6 +492,9 @@ const styles = createStyles({
   resultDivider: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   resultLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 },
   resultDot: { width: 8, height: 8, borderRadius: 4 },
+  dotNeutral: { backgroundColor: UI.blue },
+  pending: { backgroundColor: UI.bgSoft },
+  pendingText: { color: UI.blue },
   dotGood: { backgroundColor: '#10B981' },
   dotBad: { backgroundColor: '#EF4444' },
   resultMeta: { flex: 1, minWidth: 0 },

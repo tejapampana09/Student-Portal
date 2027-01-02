@@ -31,6 +31,33 @@ function setup(initial: Record<string, LiveSession> = {}) {
 }
 
 describe('accountPool', () => {
+  it('waits for a pending refresh instead of sending a second request with the stale session', async () => {
+    const { pool, send, login, clock } = setup({ TEST: { id: 'old', usedAt: 0 } });
+    clock.now += 60 * 60 * 1000;
+    const example = { username: 'TEST', password: '' };
+    let started!: () => void;
+    const refreshing = new Promise<void>(resolve => { started = resolve; });
+    let finish!: (id: string) => void;
+    login.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; started(); }));
+    const refresh = pool.prewarm(example);
+    await refreshing;
+    const pending = pool.request(example, REQUEST);
+    finish('fresh');
+    await Promise.all([refresh, pending]);
+    // The report itself is read again after expiry. Only the write must be sent once.
+    const submissions = send.mock.calls.map(([request]) => request).filter(request => request.url === REQUEST.url);
+    expect(submissions.map(request => request.sessionId)).toEqual(['fresh']);
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not replay a non-retryable request on an ambiguous response', async () => {
+    const { pool, send, clock } = setup({ TEST: { id: 'old', usedAt: 0 } });
+    clock.now += 60 * 60 * 1000;
+    send.mockResolvedValue(answer('', 503));
+    await expect(pool.request({ username: 'TEST', password: '' }, REQUEST)).rejects.toMatchObject({ kind: 'server' });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('reuses a warm cached session with zero extra login calls', async () => {
     const { pool, send, login } = setup({ AP2: { id: 'AP2-fresh-0', usedAt: 1000 } });
     const res = await pool.request({ username: 'ap2', password: 'pw' }, REQUEST);

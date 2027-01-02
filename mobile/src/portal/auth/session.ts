@@ -108,12 +108,17 @@ export function createSession({ send, login, vault, now = Date.now }: SessionDep
       if (started !== epoch) throw new PortalError('cancelled');
     };
 
-    let sessionId = live?.id ?? await replace(null);
+    // A background renewal may already be replacing the cached session.
+    let sessionId = renewal ? await renewal : live?.id ?? await replace(null);
     guard();
     let response = await deliver(req, sessionId);
     guard();
 
     if (looksDead(response, sessionId)) {
+      // Idle time and a blank/error response cannot confirm whether a write landed.
+      if (req.retry === false && (response.status >= 500 || !isExpired(response))) {
+        throw new PortalError('server');
+      }
       sessionId = await replace(sessionId);
       guard();
       response = await deliver(req, sessionId);
