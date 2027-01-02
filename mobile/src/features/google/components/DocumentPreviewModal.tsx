@@ -20,6 +20,7 @@ import {
   ExternalLink,
   FileText,
   Search,
+  Share2,
   Star,
   X,
 } from '@/shared/ui/icons';
@@ -178,17 +179,22 @@ function buildPdfViewerHtml(
         const rollPages = [];
         for (let p = 1; p <= totalPages; p++) {
           const page = await pdf.getPage(p);
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const dpr = Math.max(window.devicePixelRatio || 2, 2.5);
           const baseVp = page.getViewport({ scale: 1 });
-          const targetW = Math.max(window.innerWidth - 16, 300);
-          const scale = (targetW / baseVp.width) * dpr;
+          const cssW = Math.max(window.innerWidth - 16, 320);
+          // Match SORA scanned A4 resolution (~1985px wide) so pinch-zoom stays razor sharp.
+          const rawTargetPx = Math.max(Math.round(cssW * dpr), 1850);
+          const targetPx = Math.min(rawTargetPx, 2100);
+          let scale = targetPx / baseVp.width;
+          if (baseVp.height * scale > 3200) scale = 3200 / baseVp.height;
           const vp = page.getViewport({ scale });
           const wrap = document.createElement('div');
           wrap.className = 'page-wrap';
           wrap.setAttribute('data-page', String(p));
           const canvas = document.createElement('canvas');
-          canvas.width = vp.width;
-          canvas.height = vp.height;
+          canvas.width = Math.round(vp.width);
+          canvas.height = Math.round(vp.height);
+          canvas.style.aspectRatio = vp.width + ' / ' + vp.height;
           const tag = document.createElement('div');
           tag.className = 'page-tag';
           tag.textContent = 'p.' + p;
@@ -197,7 +203,14 @@ function buildPdfViewerHtml(
           container.appendChild(wrap);
           pageWraps[p] = wrap;
           if (observer) observer.observe(wrap);
-          await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+          const ctx = canvas.getContext('2d', { alpha: false });
+          if (ctx) {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            await page.render({ canvasContext: ctx, viewport: vp, intent: 'display' }).promise;
+          }
           try {
             const tc = await page.getTextContent();
             const joined = tc.items.map(function(it) { return it.str || ''; }).join(' ').toLowerCase();
@@ -213,6 +226,7 @@ function buildPdfViewerHtml(
             setTimeout(function() { jumpTo(targetStart); }, 80);
           }
         }
+        status.textContent = totalPages + ' page' + (totalPages === 1 ? '' : 's') + ' · HD · Pinch to zoom';
         if (rollPages.length > 0) {
           post({ type: 'rollFound', pages: rollPages, needle: ${JSON.stringify(registerNo || '')} });
         }
@@ -436,6 +450,17 @@ export function DocumentPreviewModal({ attachment, onClose, loadPayload }: Docum
                 />
               </TouchableOpacity>
             </>
+          ) : null}
+          {payload?.uri ? (
+            <TouchableOpacity
+              style={styles.iconBtn}
+              disabled={downloading}
+              onPress={() => void handleOpenNative()}
+              accessibilityRole="button"
+              accessibilityLabel="Open in PDF app or share"
+            >
+              <Share2 size={17} color={isDark ? '#60A5FA' : '#2563EB'} />
+            </TouchableOpacity>
           ) : null}
           {isDriveDoc ? (
             <TouchableOpacity

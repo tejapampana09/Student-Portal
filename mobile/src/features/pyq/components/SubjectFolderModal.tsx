@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, ScrollView, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createStyles } from '@/shared/lib/scale';
@@ -15,7 +16,13 @@ import { UI } from '@/shared/ui/theme';
 import { toast } from '@/shared/ui/toast';
 import { usePreferences } from '@/storage/preferences';
 import { formatPdfSize, type DownloadedPyqMap } from '../lib/pyqStorage';
-import { shortDepartment, type PyqPaper, type PyqSubjectFolder } from '../lib/soraApi';
+import {
+  parsePaperDetails,
+  resolvePaperPdf,
+  shortDepartment,
+  type PyqPaper,
+  type PyqSubjectFolder,
+} from '../lib/soraApi';
 
 interface SubjectFolderModalProps {
   folder: PyqSubjectFolder | null;
@@ -25,6 +32,7 @@ interface SubjectFolderModalProps {
   onPreview: (paper: PyqPaper) => void;
   onDownload: (paper: PyqPaper) => void;
   onRemoveOffline: (paper: PyqPaper) => void;
+  onCatalogPatched: () => void;
 }
 
 export function SubjectFolderModal({
@@ -35,10 +43,33 @@ export function SubjectFolderModal({
   onPreview,
   onDownload,
   onRemoveOffline,
+  onCatalogPatched,
 }: SubjectFolderModalProps) {
   const insets = useSafeAreaInsets();
   const { theme } = usePreferences();
   const isDark = theme === 'dark';
+  const [metaBusy, setMetaBusy] = useState(false);
+
+  // Lazily fetch PDF filename, exam type (End Term / Mid Term), variant (Set I/II/RR), and missing code once per folder.
+  useEffect(() => {
+    if (!folder) return;
+    const missing = folder.papers.filter(p => !p.pdfName);
+    if (missing.length === 0) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      if (!alive) return;
+      setMetaBusy(true);
+      void Promise.allSettled(missing.slice(0, 8).map(p => resolvePaperPdf(p))).then(results => {
+        if (!alive) return;
+        setMetaBusy(false);
+        if (results.some(r => r.status === 'fulfilled')) onCatalogPatched();
+      });
+    }, 0);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [folder, onCatalogPatched]);
 
   const openSora = (paper: PyqPaper) => {
     Linking.openURL(paper.uri).catch(() => toast.error('Could not open SORA page.'));
@@ -65,16 +96,16 @@ export function SubjectFolderModal({
           </TouchableOpacity>
           <View style={styles.headerText}>
             <View style={styles.codeRow}>
-              {folder?.code ? (
-                <View style={[styles.codePill, folder.matchedCurrentSem && styles.codePillMatched]}>
+              {folder?.codes.map(c => (
+                <View key={c} style={[styles.codePill, folder.matchedCurrentSem && styles.codePillMatched]}>
                   <Text style={[styles.codeText, folder.matchedCurrentSem && styles.codeTextMatched]}>
-                    {folder.code}
+                    {c}
                   </Text>
                 </View>
-              ) : null}
+              ))}
               {folder?.matchedCurrentSem ? (
                 <View style={styles.semPill}>
-                  <Text style={styles.semPillText}>Your semester</Text>
+                  <Text style={styles.semPillText}>My Sem</Text>
                 </View>
               ) : null}
             </View>
@@ -85,6 +116,7 @@ export function SubjectFolderModal({
               {[
                 shortDepartment(folder?.department ?? ''),
                 `${folder?.papers.length ?? 0} paper${folder?.papers.length === 1 ? '' : 's'}`,
+                metaBusy ? 'Fetching exam labels…' : null,
               ].filter(Boolean).join(' · ')}
             </Text>
           </View>
@@ -95,6 +127,8 @@ export function SubjectFolderModal({
             const offline = downloadedMap[paper.uuid];
             const sizeLabel = formatPdfSize(offline?.sizeBytes ?? paper.sizeBytes);
             const busy = busyId === paper.uuid;
+            const { examType, variant } = parsePaperDetails(paper);
+            const examTypeText = examType === 'Other' ? 'Checking exam…' : examType;
             return (
               <View key={paper.uuid} style={[styles.paperCard, isDark && styles.paperCardDark]}>
                 <TouchableOpacity
@@ -102,18 +136,28 @@ export function SubjectFolderModal({
                   activeOpacity={0.78}
                   onPress={() => onPreview(paper)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Preview ${paper.title} ${paper.examLabel}`}
+                  accessibilityLabel={`Preview ${paper.title} ${examTypeText} ${paper.examLabel}`}
                 >
                   <View style={[styles.pdfIconBox, offline && styles.pdfIconBoxOffline]}>
                     <FileText size={20} color={offline ? '#059669' : '#2563EB'} />
                   </View>
                   <View style={styles.paperText}>
                     <View style={styles.badgeRow}>
+                      <View style={[styles.examTypeBadge, examType === 'Mid Term' ? styles.midBadge : styles.endBadge]}>
+                        <Text style={[styles.examTypeText, examType === 'Mid Term' ? styles.midText : styles.endText]}>
+                          {examTypeText}
+                        </Text>
+                      </View>
                       <View style={[styles.examBadge, paper.semester === 'Odd' ? styles.oddBadge : paper.semester === 'Even' ? styles.evenBadge : styles.otherBadge]}>
                         <Text style={[styles.examBadgeText, paper.semester === 'Odd' ? styles.oddText : paper.semester === 'Even' ? styles.evenText : styles.otherText]}>
                           {paper.examLabel}
                         </Text>
                       </View>
+                      {variant ? (
+                        <View style={styles.variantBadge}>
+                          <Text style={styles.variantText}>{variant}</Text>
+                        </View>
+                      ) : null}
                       {offline ? (
                         <View style={styles.offlineBadge}>
                           <CircleCheck size={10} color="#059669" />
@@ -122,10 +166,10 @@ export function SubjectFolderModal({
                       ) : null}
                     </View>
                     <Text style={[styles.paperTitle, isDark && styles.textDark]} numberOfLines={2}>
-                      {paper.title}
+                      {paper.code ? `${paper.code} · ${paper.title}` : paper.title}
                     </Text>
                     <Text style={[styles.paperMeta, isDark && styles.mutedDark]} numberOfLines={2}>
-                      {[paper.code || null, paper.abstract || null, sizeLabel || null].filter(Boolean).join(' · ') || 'Tap to preview PDF'}
+                      {[paper.abstract || null, sizeLabel || null].filter(Boolean).join(' · ') || 'Tap Preview to open in HD'}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -139,7 +183,7 @@ export function SubjectFolderModal({
                     accessibilityRole="button"
                   >
                     <FileText size={14} color="#FFFFFF" />
-                    <Text style={styles.previewBtnText}>{offline ? 'Open offline' : 'Preview PDF'}</Text>
+                    <Text style={styles.previewBtnText}>{offline ? 'Open offline (HD)' : 'Preview HD PDF'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -190,6 +234,10 @@ export function SubjectFolderModal({
               <Text style={[styles.emptyText, isDark && styles.mutedDark]}>No papers match the selected filter.</Text>
             </View>
           ) : null}
+
+          <Text style={[styles.repoNote, isDark && styles.mutedDark]}>
+            Note: SRM AP SORA currently hosts End Term question papers (Set I / Set II / Re-Reg RR). Mid Term papers are labeled automatically whenever uploaded.
+          </Text>
         </ScrollView>
       </View>
     </Modal>
@@ -211,7 +259,7 @@ const styles = createStyles({
   },
   headerDark: { backgroundColor: '#0F172A', borderBottomColor: '#1E293B' },
   backBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  headerText: { flex: 1, minWidth: 0, gap: 3 },
+  headerText: { flex: 1, minWidth: 0, gap: 4 },
   codeRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   codePill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: '#F1F5F9' },
   codePillMatched: { backgroundColor: '#DBEAFE' },
@@ -242,9 +290,15 @@ const styles = createStyles({
     justifyContent: 'center',
   },
   pdfIconBoxOffline: { backgroundColor: '#ECFDF5' },
-  paperText: { flex: 1, minWidth: 0, gap: 4 },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  examBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 7 },
+  paperText: { flex: 1, minWidth: 0, gap: 5 },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
+  examTypeBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7 },
+  endBadge: { backgroundColor: '#DBEAFE' },
+  midBadge: { backgroundColor: '#FCE7F3' },
+  examTypeText: { fontSize: 10, fontWeight: '700' },
+  endText: { color: '#1D4ED8' },
+  midText: { color: '#BE185D' },
+  examBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7 },
   oddBadge: { backgroundColor: '#EEF2FF' },
   evenBadge: { backgroundColor: '#FEF3C7' },
   otherBadge: { backgroundColor: '#F1F5F9' },
@@ -252,6 +306,8 @@ const styles = createStyles({
   oddText: { color: '#4338CA' },
   evenText: { color: '#B45309' },
   otherText: { color: '#475569' },
+  variantBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7, backgroundColor: '#F3E8FF' },
+  variantText: { fontSize: 10, fontWeight: '700', color: '#7E22CE' },
   offlineBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -262,7 +318,7 @@ const styles = createStyles({
     backgroundColor: '#ECFDF5',
   },
   offlineText: { fontSize: 10, fontWeight: '700', color: '#059669' },
-  paperTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A', lineHeight: 19 },
+  paperTitle: { fontSize: 13.5, fontWeight: '600', color: '#0F172A', lineHeight: 19 },
   paperMeta: { fontSize: 11, fontWeight: '400', color: '#64748B', lineHeight: 16 },
   actionsRow: {
     flexDirection: 'row',
@@ -300,4 +356,5 @@ const styles = createStyles({
   deleteAction: { borderColor: '#FECACA', backgroundColor: '#FEF2F2' },
   empty: { alignItems: 'center', justifyContent: 'center', paddingVertical: 48, gap: 8 },
   emptyText: { fontSize: 13, color: '#64748B' },
+  repoNote: { fontSize: 11, color: '#64748B', textAlign: 'center', lineHeight: 16, paddingHorizontal: 12, marginTop: 4 },
 });

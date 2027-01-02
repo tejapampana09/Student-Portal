@@ -1,14 +1,13 @@
 {
-  "versionCode": 40,
-  "versionName": "1.1.3",
+  "versionCode": 41,
+  "versionName": "1.1.4",
   "apkUrl": "https://raw.githubusercontent.com/tejapampana09/Srmapi-Student-UI/main/Srmapi-Student-UI.apk",
-  "sha256": "6b6c21e634217327387972fbb000da48b7c33feef1c0774867990dc9bbb04279",
-  "publishedAt": "2027-01-02T13:57:57+05:30",
+  "sha256": "3fc5e89171e9d8a8a3454bf32d54780b3611ab39f417ffa2978ca35f15c49372",
+  "publishedAt": "2027-01-02T14:16:00+05:30",
   "changelog": [
-    "New: Question Papers (PYQs) from SRM AP SORA Repository (no login needed)",
-    "Per-subject folders with automatic current-semester matching (My Sem)",
-    "Code & acronym search (e.g. CSE 201, DAA) plus Year & Odd/Even semester filters",
-    "In-app pdf.js preview (Resume, Search, Bookmarks) + Offline & Downloads saving",
-    "Auto delta-refresh for new papers + integrated into Home Global Search"
+    "HD PDF preview (~1985px wide matching SORA scans) + 1-tap Open in PDF app / Share button",
+    "Merged same-subject folders (e.g. CSE 302 + CSC 302 + uncoded OS into 1 folder)",
+    "Fixed false My Sem & code search matches (no more CSE 426 in CSE 302 search)",
+    "End Term / Mid Term / Set I / Set II / Re-Reg (RR) badges + non-clipping wrapped filter chips"
   ]
 }

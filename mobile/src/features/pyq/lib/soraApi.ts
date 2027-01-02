@@ -12,6 +12,7 @@ const CACHE_NAME = 'catalog';
 const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
 
 export type PyqSemester = 'Odd' | 'Even' | 'Other';
+export type PyqExamType = 'End Term' | 'Mid Term' | 'Other';
 export type PyqScope = 'all' | 'mine' | 'offline';
 
 export interface PyqPaper {
@@ -35,6 +36,7 @@ export interface PyqPaper {
 export interface PyqSubjectFolder {
   key: string;
   code: string;
+  codes: string[];
   title: string;
   department: string;
   papers: PyqPaper[];
@@ -172,20 +174,49 @@ export function makeAcronym(title: string): string {
 export function prettyTitle(raw: string): string {
   const trimmed = raw.trim().replace(/\s+/g, ' ');
   if (!trimmed) return 'Untitled Paper';
-  const letters = trimmed.replace(/[^A-Za-z]/g, '');
-  const isAllCaps = letters.length >= 4 && letters === letters.toUpperCase();
-  if (!isAllCaps) return trimmed;
   return trimmed
     .split(' ')
     .map((word, idx) => {
       const bare = word.replace(/[^A-Za-z0-9]/g, '');
       const upper = bare.toUpperCase();
       if (KEEP_UPPER.has(upper)) return word.toUpperCase();
+      if (/^[A-Z]{2,5}\d{3}/.test(bare)) return word.toUpperCase();
+      // Preserve intentional internal camel/mixed acronyms like IoT, eCommerce, B.Tech, Ph.D.
+      if (/[a-z][A-Z]/.test(word) || /\.[A-Za-z]/.test(word)) return word;
       const lower = word.toLowerCase();
       if (idx > 0 && SMALL_WORDS.has(bare.toLowerCase())) return lower;
       return lower.charAt(0).toUpperCase() + lower.slice(1);
     })
     .join(' ');
+}
+
+export function parsePaperDetails(paper: Pick<PyqPaper, 'title' | 'abstract' | 'pdfName'>): {
+  examType: PyqExamType;
+  variant: string;
+} {
+  const combined = `${paper.title} ${paper.abstract} ${paper.pdfName ?? ''}`;
+  const lower = combined.toLowerCase();
+
+  let examType: PyqExamType = 'Other';
+  if (/\bmid[\s-]*(?:term|sem|semester|exam)\b/.test(lower)) {
+    examType = 'Mid Term';
+  } else if (/\bend[\s-]*(?:term|sem|semester|exam)\b/.test(lower)) {
+    examType = 'End Term';
+  } else if (paper.pdfName) {
+    // SORA's End Term repository files without an explicit "Mid" marker are End Term papers.
+    examType = 'End Term';
+  }
+
+  let variant = '';
+  const f = paper.pdfName ?? '';
+  if (/(?:^|[^A-Za-z0-9])QP[-\s]?II(?=$|[^A-Za-z0-9])/i.test(f)) variant = 'Set II';
+  else if (/(?:^|[^A-Za-z0-9])QP[-\s]?I(?=$|[^A-Za-z0-9])/i.test(f)) variant = 'Set I';
+  else if (/[-_\s]RR[-_\s]/i.test(f) || /(?:^|[^A-Za-z0-9])re[\s-]*reg/i.test(lower)) variant = 'Re-Reg (RR)';
+  else if (/(?:^|[^A-Za-z0-9])Ph\.?D(?=$|[^A-Za-z0-9])/i.test(f)) variant = 'Ph.D';
+  else if (/(?:^|[^A-Za-z0-9])M\.?Tech(?=$|[^A-Za-z0-9])/i.test(f)) variant = 'M.Tech';
+  else if (/(?:^|[^A-Za-z0-9])B\.?Sc(?=$|[^A-Za-z0-9])/i.test(f)) variant = 'B.Sc';
+
+  return { examType, variant };
 }
 
 export function extractCodeFromText(text?: string | null): string {
@@ -461,22 +492,20 @@ export async function resolvePaperPdf(paper: PyqPaper): Promise<{
 }
 
 function matchCurrentSubject(
-  folderCodeNorm: string,
+  folderCodesNorm: Set<string>,
   folderTitleNorm: string,
   subjects: Subject[]
-): Subject | undefined {
-  if (folderCodeNorm) {
-    const byCode = subjects.find(s => normalizeCode(s.code) === folderCodeNorm);
-    if (byCode) return byCode;
-  }
-  if (folderTitleNorm.length >= 6) {
-    const exact = subjects.find(s => normalizeTitle(s.name) === folderTitleNorm);
-    if (exact) return exact;
-    const partial = subjects.find(s => {
-      const subNorm = normalizeTitle(s.name);
-      return subNorm.length >= 10 && (folderTitleNorm.includes(subNorm) || subNorm.includes(folderTitleNorm));
+): { subject: Subject; byCode: boolean } | undefined {
+  if (folderCodesNorm.size > 0) {
+    const byCode = subjects.find(s => {
+      const norm = normalizeCode(s.code);
+      return !!norm && folderCodesNorm.has(norm);
     });
-    if (partial) return partial;
+    if (byCode) return { subject: byCode, byCode: true };
+  }
+  if (folderTitleNorm.length >= 4) {
+    const exact = subjects.find(s => normalizeTitle(s.name) === folderTitleNorm);
+    if (exact) return { subject: exact, byCode: false };
   }
   return undefined;
 }
@@ -486,34 +515,11 @@ export function groupPapersIntoFolders(
   currentSubjects: Subject[] = [],
   offlineUuids: ReadonlySet<string> = new Set()
 ): PyqSubjectFolder[] {
-  // Index coded folders by normalized title so an uncoded item only merges when unambiguous.
-  const codedKeysByTitle = new Map<string, Set<string>>();
-  for (const p of papers) {
-    if (!p.code) continue;
-    const tNorm = normalizeTitle(p.title);
-    if (!tNorm) continue;
-    let set = codedKeysByTitle.get(tNorm);
-    if (!set) {
-      set = new Set();
-      codedKeysByTitle.set(tNorm, set);
-    }
-    set.add(`code:${normalizeCode(p.code)}`);
-  }
-
+  // Group all variants of the same subject title (e.g. CSE 302, CSC 302 & uncoded OS) into ONE clean folder.
   const buckets = new Map<string, PyqPaper[]>();
   for (const p of papers) {
-    let key = '';
-    if (p.code) {
-      key = `code:${normalizeCode(p.code)}`;
-    } else {
-      const tNorm = normalizeTitle(p.title);
-      const uniqueCoded = tNorm ? codedKeysByTitle.get(tNorm) : undefined;
-      if (uniqueCoded && uniqueCoded.size === 1) {
-        key = Array.from(uniqueCoded)[0];
-      } else {
-        key = `title:${tNorm || p.uuid}`;
-      }
-    }
+    const tNorm = normalizeTitle(p.title);
+    const key = tNorm ? `title:${tNorm}` : (p.code ? `code:${normalizeCode(p.code)}` : `item:${p.uuid}`);
     let list = buckets.get(key);
     if (!list) {
       list = [];
@@ -528,28 +534,40 @@ export function groupPapersIntoFolders(
       (b.issuedDate || b.year).localeCompare(a.issuedDate || a.year) ||
       (b.accessionedAt || '').localeCompare(a.accessionedAt || '')
     );
-    const primary = sorted.find(p => !!p.code) ?? sorted[0];
-    const code = primary.code || '';
-    const title = sorted.find(p => p.title && p.title !== 'Untitled Paper')?.title ?? primary.title;
+    const rawTitle = sorted.find(p => p.title && p.title !== 'Untitled Paper')?.title ?? sorted[0].title;
+    const title = prettyTitle(rawTitle);
+    const folderTitleNorm = normalizeTitle(title);
+
+    const codeSet = new Map<string, string>();
+    for (const p of sorted) {
+      const norm = normalizeCode(p.code);
+      if (norm && !codeSet.has(norm)) codeSet.set(norm, formatCodeDisplay(p.code));
+    }
+    const folderCodesNorm = new Set(codeSet.keys());
+    const match = matchCurrentSubject(folderCodesNorm, folderTitleNorm, currentSubjects);
+    const matchedCodeNorm = match ? normalizeCode(match.subject.code) : '';
+    const codes = Array.from(codeSet.entries())
+      .sort(([a], [b]) => (a === matchedCodeNorm ? -1 : b === matchedCodeNorm ? 1 : a.localeCompare(b)))
+      .map(([, display]) => display);
+
+    const code = codes[0] ?? '';
     const department = sorted.find(p => !!p.department)?.department ?? '';
     const years = Array.from(new Set(sorted.map(p => p.year).filter(Boolean))).sort((a, b) => b.localeCompare(a));
     const semesters = Array.from(new Set(sorted.map(p => p.semester)));
-    const folderCodeNorm = normalizeCode(code);
-    const folderTitleNorm = normalizeTitle(title);
-    const match = matchCurrentSubject(folderCodeNorm, folderTitleNorm, currentSubjects);
     const downloadedCount = sorted.filter(p => offlineUuids.has(p.uuid)).length;
     const latestDate = sorted[0]?.issuedDate || sorted[0]?.year || '';
 
     folders.push({
       key,
       code,
+      codes,
       title,
       department,
       papers: sorted,
       years,
       semesters,
       matchedCurrentSem: !!match,
-      matchLabel: match ? `${match.code}` : undefined,
+      matchLabel: match ? match.subject.code : undefined,
       downloadedCount,
       latestDate,
       acronym: makeAcronym(title),
@@ -559,8 +577,8 @@ export function groupPapersIntoFolders(
   return folders.sort((a, b) => {
     if (a.matchedCurrentSem !== b.matchedCurrentSem) return a.matchedCurrentSem ? -1 : 1;
     if (a.matchedCurrentSem && b.matchedCurrentSem) {
-      const aExact = Boolean(normalizeCode(a.code)) && normalizeCode(a.code) === normalizeCode(a.matchLabel);
-      const bExact = Boolean(normalizeCode(b.code)) && normalizeCode(b.code) === normalizeCode(b.matchLabel);
+      const aExact = Boolean(a.matchLabel) && a.codes.some(c => normalizeCode(c) === normalizeCode(a.matchLabel));
+      const bExact = Boolean(b.matchLabel) && b.codes.some(c => normalizeCode(c) === normalizeCode(b.matchLabel));
       if (aExact !== bExact) return aExact ? -1 : 1;
     }
     return a.title.localeCompare(b.title);
@@ -594,19 +612,20 @@ export function filterPyqFolders(
     if (scope === 'offline' && folder.downloadedCount === 0) continue;
 
     if (rawQuery) {
-      const codeNorm = normalizeCode(folder.code).toLowerCase();
       const titleLower = folder.title.toLowerCase();
       const deptLower = folder.department.toLowerCase();
-      const matchLabel = (folder.matchLabel ?? '').toLowerCase();
+      const matchesCode =
+        compactQuery.length >= 2 &&
+        folder.codes.some(c => normalizeCode(c).toLowerCase().includes(compactQuery));
       const matchesFolder =
         titleLower.includes(rawQuery) ||
         deptLower.includes(rawQuery) ||
-        matchLabel.includes(rawQuery) ||
-        (compactQuery.length >= 2 && codeNorm.includes(compactQuery)) ||
+        matchesCode ||
         (compactQuery.length >= 2 && folder.acronym.startsWith(compactQuery)) ||
         folder.papers.some(p =>
           p.title.toLowerCase().includes(rawQuery) ||
           p.examLabel.toLowerCase().includes(rawQuery) ||
+          (p.pdfName ?? '').toLowerCase().includes(rawQuery) ||
           (compactQuery.length >= 2 && normalizeCode(p.code).toLowerCase().includes(compactQuery))
         );
       if (!matchesFolder) continue;

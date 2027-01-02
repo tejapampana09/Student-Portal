@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
-  ScrollView,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -202,6 +201,10 @@ export function PyqScreen() {
     }
   }, []);
 
+  const handleCatalogPatched = useCallback(() => {
+    if (mountedRef.current) setCache(loadPyqCache());
+  }, []);
+
   const renderFolder = useCallback(({ item }: { item: PyqSubjectFolder }) => {
     const yearsLabel = item.years.length > 2
       ? `${item.years[item.years.length - 1]}–${item.years[0]}`
@@ -225,15 +228,20 @@ export function PyqScreen() {
         </View>
         <View style={styles.folderBody}>
           <View style={styles.folderTopRow}>
-            {item.code ? (
-              <View style={[styles.codeTag, item.matchedCurrentSem && styles.codeTagMatched]}>
-                <Text style={[styles.codeTagText, item.matchedCurrentSem && styles.codeTagTextMatched]}>{item.code}</Text>
-              </View>
+            {item.codes.length > 0 ? (
+              item.codes.slice(0, 3).map(code => (
+                <View key={code} style={[styles.codeTag, item.matchedCurrentSem && styles.codeTagMatched]}>
+                  <Text style={[styles.codeTagText, item.matchedCurrentSem && styles.codeTagTextMatched]}>{code}</Text>
+                </View>
+              ))
             ) : (
               <View style={styles.codeTag}>
                 <Text style={styles.codeTagText}>Uncoded</Text>
               </View>
             )}
+            {item.codes.length > 3 ? (
+              <Text style={styles.moreCodesText}>+{item.codes.length - 3}</Text>
+            ) : null}
             {item.matchedCurrentSem ? (
               <View style={styles.mineBadge}>
                 <Sparkles size={10} color="#047857" />
@@ -255,7 +263,7 @@ export function PyqScreen() {
               shortDepartment(item.department),
               yearsLabel || null,
               semLabel || null,
-            ].filter(Boolean).join(' · ') || 'SORA Question Paper'}
+            ].filter(Boolean).join(' · ') || 'End Term Paper'}
           </Text>
         </View>
         <View style={styles.folderRight}>
@@ -274,7 +282,7 @@ export function PyqScreen() {
         <View style={styles.titleLeft}>
           <Text style={[styles.pageTitle, isDark && styles.textDark]}>Question Papers</Text>
           <Text style={[styles.pageSub, isDark && styles.mutedDark]}>
-            SRM AP SORA · No login · {formatSyncAge(cache?.syncedAt ?? 0)}
+            SRM AP SORA · End Term · {formatSyncAge(cache?.syncedAt ?? 0)}
           </Text>
         </View>
         <TouchableOpacity
@@ -316,7 +324,7 @@ export function PyqScreen() {
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Search code (CSE 201), DAA, title…"
+          placeholder="Search code (CSE 302), DAA, title…"
           placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
           style={[styles.searchInput, isDark && styles.textDark]}
           autoCorrect={false}
@@ -330,7 +338,7 @@ export function PyqScreen() {
         ) : null}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+      <View style={styles.wrapRow}>
         {([
           { key: 'all' as const, label: `All (${allFolders.length})` },
           { key: 'mine' as const, label: `My Sem (${matchedCount})` },
@@ -350,9 +358,9 @@ export function PyqScreen() {
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+      <View style={styles.wrapRow}>
         {years.map(y => {
           const active = year === y;
           return (
@@ -368,7 +376,6 @@ export function PyqScreen() {
             </TouchableOpacity>
           );
         })}
-        <View style={styles.chipDivider} />
         {SEMESTERS.map(sem => {
           const active = semester === sem;
           return (
@@ -384,7 +391,7 @@ export function PyqScreen() {
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </View>
 
       {error ? (
         <View style={[styles.errorBanner, isDark && styles.errorBannerDark]}>
@@ -470,6 +477,7 @@ export function PyqScreen() {
         onPreview={paper => setPreviewPaper(paper)}
         onDownload={paper => void handleDownload(paper)}
         onRemoveOffline={paper => void handleRemoveOffline(paper)}
+        onCatalogPatched={handleCatalogPatched}
       />
 
       <DocumentPreviewModal
@@ -525,7 +533,8 @@ const styles = createStyles({
   },
   searchBoxDark: { backgroundColor: '#0F172A', borderColor: '#1E293B' },
   searchInput: { flex: 1, fontSize: 13.5, color: '#0F172A', paddingVertical: 0 },
-  chipRow: { gap: 8, paddingRight: 8, alignItems: 'center' },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, alignItems: 'center' },
+  moreCodesText: { fontSize: 10, fontWeight: '700', color: '#64748B' },
   chip: {
     paddingHorizontal: 13,
     paddingVertical: 7,
