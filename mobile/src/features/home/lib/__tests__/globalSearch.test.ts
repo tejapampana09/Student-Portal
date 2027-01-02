@@ -85,23 +85,21 @@ describe('Global search', () => {
     expect(messHits).toHaveLength(1);
     expect(messHits[0].route).toBe('/mess');
 
-    const pyqHits = runGlobalSearch('daa', {
+    const pyqHits = runGlobalSearch('cse302', {
       courses,
       emails,
       schedule,
-      pyqPapers: [{
-        uuid: 'p1',
-        handle: '123456789/1',
-        title: 'Design and Analysis of Algorithms',
-        code: 'CSE 201',
-        department: 'Department of Computer Science-SEAS',
-        abstract: 'Odd Sem Dec 2025',
-        issuedDate: '2025-12-17',
-        year: '2025',
-        semester: 'Odd',
-        examLabel: 'Odd Sem · Dec 2025',
-        accessionedAt: '2026-12-20T00:00:00Z',
-        uri: 'https://sora.srmap.edu.in/handle/123456789/1',
+      pyqFiles: [{
+        fileId: '8094',
+        name: 'B.Tech-Regular-CSE 302-Operating Systems - End Term Examination, May 2026.PDF',
+        title: 'B.Tech-Regular-CSE 302-Operating Systems - End Term Examination, May 2026',
+        code: 'CSE 302',
+        examType: 'End Term',
+        variant: 'Regular',
+        dateLabel: 'May 25th 2026',
+        sizeLabel: '2.56MB',
+        downloadUrl: 'https://intranet.srmap.edu.in/wp-admin/admin-ajax.php?cdm-download-file-id=sample',
+        matchedCurrentSem: true,
       }],
     }, 'pyqs');
     expect(pyqHits).toHaveLength(1);

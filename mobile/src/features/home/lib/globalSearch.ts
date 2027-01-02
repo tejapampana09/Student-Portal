@@ -1,5 +1,5 @@
 import { collectCourseDocs, shortCourseLabel, type MobileAttachment, type MobileCourse, type MobileEmailItem } from '@/features/google';
-import type { PyqPaper } from '@/features/pyq';
+import type { IntranetFileItem } from '@/features/pyq';
 import { SLOTS } from '@/features/timetable';
 import { parsePeriod } from '@/portal/period';
 import type { Schedule } from '@/portal/types';
@@ -21,7 +21,7 @@ export interface SearchHit {
 export interface GlobalSearchSources {
   courses: MobileCourse[];
   emails: MobileEmailItem[];
-  pyqPapers?: PyqPaper[];
+  pyqFiles?: IntranetFileItem[];
   schedule?: Schedule;
   now?: number;
 }
@@ -73,7 +73,7 @@ export function runGlobalSearch(
   }
 
   if (category === 'all' || category === 'pyqs') {
-    for (const p of sources.pyqPapers ?? []) {
+    for (const p of sources.pyqFiles ?? []) {
       const codeNorm = p.code.toLowerCase().replace(/[^a-z0-9]/g, '');
       const acro = p.title
         .replace(/[^a-zA-Z0-9\s]/g, ' ')
@@ -81,17 +81,17 @@ export function runGlobalSearch(
         .filter(w => w && !['and', 'of', 'the', 'for', 'in', 'to'].includes(w.toLowerCase()))
         .map(w => w[0].toLowerCase())
         .join('');
-      let score = matchScore(q, `${p.title} ${p.code}`, `${p.department} ${p.examLabel}`);
+      let score = matchScore(q, `${p.title} ${p.code}`, `${p.examType} ${p.variant} ${p.dateLabel}`);
       if (!score && compactQ.length >= 2 && (codeNorm.includes(compactQ) || acro.startsWith(compactQ))) {
         score = 80;
       }
       if (score > 0) {
         hits.push({
-          id: `pyq:${p.uuid}`,
+          id: `pyq:${p.fileId}`,
           category: 'pyqs',
           title: p.title,
-          subtitle: [p.code || null, p.examLabel].filter(Boolean).join(' · '),
-          badge: 'PYQ',
+          subtitle: [p.code || null, p.examType !== 'Other' ? p.examType : null, p.sizeLabel || null].filter(Boolean).join(' · '),
+          badge: p.examType !== 'Other' ? p.examType : 'PYQ',
           route: '/pyqs',
           score: score + 3,
         });

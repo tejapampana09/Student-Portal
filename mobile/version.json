@@ -1,13 +1,13 @@
 {
-  "versionCode": 41,
-  "versionName": "1.1.4",
+  "versionCode": 42,
+  "versionName": "1.1.5",
   "apkUrl": "https://raw.githubusercontent.com/tejapampana09/Srmapi-Student-UI/main/Srmapi-Student-UI.apk",
-  "sha256": "3fc5e89171e9d8a8a3454bf32d54780b3611ab39f417ffa2978ca35f15c49372",
-  "publishedAt": "2027-01-02T14:16:00+05:30",
+  "sha256": "a4fe3fc688c4cc990d34f0d37f7daef9e999cb84336d9a3728e8239a17cd8ea3",
+  "publishedAt": "2027-01-02T14:56:53+05:30",
   "changelog": [
-    "HD PDF preview (~1985px wide matching SORA scans) + 1-tap Open in PDF app / Share button",
-    "Merged same-subject folders (e.g. CSE 302 + CSC 302 + uncoded OS into 1 folder)",
-    "Fixed false My Sem & code search matches (no more CSE 426 in CSE 302 search)",
-    "End Term / Mid Term / Set I / Set II / Re-Reg (RR) badges + non-clipping wrapped filter chips"
+    "Replaced SORA with pure SRMAP Intranet Question Papers (End Term & Mid Term folders, May 2026 to June 2023)",
+    "One-time encrypted Intranet login in Android SecureStore with silent auto-relogin & offline disk cache",
+    "Breadcrumbs, All / My Sem / Offline filters, End/Mid Term & variant badges, plus Home Global Search support",
+    "HD PDF preview (~1850-2100px) with Share / Open in PDF app & direct Downloads saving (follows Intranet redirects)"
   ]
 }

@@ -182,7 +182,7 @@ function buildPdfViewerHtml(
           const dpr = Math.max(window.devicePixelRatio || 2, 2.5);
           const baseVp = page.getViewport({ scale: 1 });
           const cssW = Math.max(window.innerWidth - 16, 320);
-          // Match SORA scanned A4 resolution (~1985px wide) so pinch-zoom stays razor sharp.
+          // Match scanned A4 question-paper resolution (~1985px wide) so pinch-zoom stays razor sharp.
           const rawTargetPx = Math.max(Math.round(cssW * dpr), 1850);
           const targetPx = Math.min(rawTargetPx, 2100);
           let scale = targetPx / baseVp.width;

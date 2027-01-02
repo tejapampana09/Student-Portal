@@ -16,7 +16,7 @@ import {
   type MobileCourse,
   type MobileEmailItem,
 } from '@/features/google';
-import { loadPyqCache, type PyqPaper } from '@/features/pyq';
+import { readAllCachedIntranetFiles, type IntranetFileItem } from '@/features/pyq';
 import type { Schedule } from '@/portal/types';
 import { createStyles } from '@/shared/lib/scale';
 import { Text, TextInput } from '@/shared/ui/Text';
@@ -75,7 +75,7 @@ export function GlobalSearchModal({
 
   const [courses, setCourses] = useState<MobileCourse[]>([]);
   const [emails, setEmails] = useState<MobileEmailItem[]>([]);
-  const [pyqPapers, setPyqPapers] = useState<PyqPaper[]>([]);
+  const [pyqFiles, setPyqFiles] = useState<IntranetFileItem[]>([]);
 
   useEffect(() => {
     if (!visible) return;
@@ -83,15 +83,15 @@ export function GlobalSearchModal({
     const timer = setTimeout(() => {
       setCourses(loadClassroomCache(email)?.courses ?? []);
       setEmails(loadGmailCache(email)?.messages ?? []);
-      setPyqPapers(loadPyqCache()?.papers ?? []);
+      setPyqFiles(readAllCachedIntranetFiles());
       inputRef.current?.focus?.();
     }, 60);
     return () => clearTimeout(timer);
   }, [visible]);
 
   const hits = useMemo(
-    () => runGlobalSearch(query, { courses, emails, pyqPapers, schedule }, category),
-    [query, courses, emails, pyqPapers, schedule, category]
+    () => runGlobalSearch(query, { courses, emails, pyqFiles, schedule }, category),
+    [query, courses, emails, pyqFiles, schedule, category]
   );
 
   const handleSelect = (hit: SearchHit) => {
