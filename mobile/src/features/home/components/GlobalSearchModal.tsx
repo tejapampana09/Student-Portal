@@ -16,6 +16,7 @@ import {
   type MobileCourse,
   type MobileEmailItem,
 } from '@/features/google';
+import { loadPyqCache, type PyqPaper } from '@/features/pyq';
 import type { Schedule } from '@/portal/types';
 import { createStyles } from '@/shared/lib/scale';
 import { Text, TextInput } from '@/shared/ui/Text';
@@ -25,6 +26,7 @@ import {
   ChevronRight,
   Clock,
   FileText,
+  FolderOpen,
   Mail,
   Search,
   Utensils,
@@ -36,6 +38,7 @@ import { runGlobalSearch, type SearchCategory, type SearchHit } from '../lib/glo
 
 const CATEGORIES: { key: SearchCategory; label: string }[] = [
   { key: 'all', label: 'All' },
+  { key: 'pyqs', label: 'PYQs' },
   { key: 'docs', label: 'Docs' },
   { key: 'tasks', label: 'Tasks' },
   { key: 'mail', label: 'Mail' },
@@ -45,6 +48,7 @@ const CATEGORIES: { key: SearchCategory; label: string }[] = [
 
 function iconFor(category: SearchHit['category']) {
   if (category === 'docs') return { Icon: FileText, color: '#2563EB', bg: '#EFF6FF' };
+  if (category === 'pyqs') return { Icon: FolderOpen, color: '#0F766E', bg: '#CCFBF1' };
   if (category === 'tasks') return { Icon: CalendarClock, color: '#D97706', bg: '#FEF3C7' };
   if (category === 'mail') return { Icon: Mail, color: '#7C3AED', bg: '#F3E8FF' };
   if (category === 'mess') return { Icon: Utensils, color: '#059669', bg: '#ECFDF5' };
@@ -71,6 +75,7 @@ export function GlobalSearchModal({
 
   const [courses, setCourses] = useState<MobileCourse[]>([]);
   const [emails, setEmails] = useState<MobileEmailItem[]>([]);
+  const [pyqPapers, setPyqPapers] = useState<PyqPaper[]>([]);
 
   useEffect(() => {
     if (!visible) return;
@@ -78,14 +83,15 @@ export function GlobalSearchModal({
     const timer = setTimeout(() => {
       setCourses(loadClassroomCache(email)?.courses ?? []);
       setEmails(loadGmailCache(email)?.messages ?? []);
+      setPyqPapers(loadPyqCache()?.papers ?? []);
       inputRef.current?.focus?.();
     }, 60);
     return () => clearTimeout(timer);
   }, [visible]);
 
   const hits = useMemo(
-    () => runGlobalSearch(query, { courses, emails, schedule }, category),
-    [query, courses, emails, schedule, category]
+    () => runGlobalSearch(query, { courses, emails, pyqPapers, schedule }, category),
+    [query, courses, emails, pyqPapers, schedule, category]
   );
 
   const handleSelect = (hit: SearchHit) => {

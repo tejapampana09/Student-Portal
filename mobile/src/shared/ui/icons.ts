@@ -74,6 +74,7 @@ export { default as Download } from 'lucide-react-native/icons/download';
 export { default as ExternalLink } from 'lucide-react-native/icons/external-link';
 export { default as FileText } from 'lucide-react-native/icons/file-text';
 export { default as Folder } from 'lucide-react-native/icons/folder';
+export { default as FolderOpen } from 'lucide-react-native/icons/folder-open';
 export { default as ImageIcon } from 'lucide-react-native/icons/image';
 export { default as Inbox } from 'lucide-react-native/icons/inbox';
 export { default as Link2 } from 'lucide-react-native/icons/link-2';

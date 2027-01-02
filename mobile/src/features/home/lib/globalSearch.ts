@@ -1,10 +1,11 @@
 import { collectCourseDocs, shortCourseLabel, type MobileAttachment, type MobileCourse, type MobileEmailItem } from '@/features/google';
+import type { PyqPaper } from '@/features/pyq';
 import { SLOTS } from '@/features/timetable';
 import { parsePeriod } from '@/portal/period';
 import type { Schedule } from '@/portal/types';
 import { todaysMenu } from '../../../../../src/shared/mess/menu';
 
-export type SearchCategory = 'all' | 'docs' | 'tasks' | 'mail' | 'classes' | 'mess';
+export type SearchCategory = 'all' | 'docs' | 'pyqs' | 'tasks' | 'mail' | 'classes' | 'mess';
 
 export interface SearchHit {
   id: string;
@@ -12,7 +13,7 @@ export interface SearchHit {
   title: string;
   subtitle: string;
   badge: string;
-  route?: '/classroom' | '/gmail' | '/timetable' | '/mess' | '/attendance';
+  route?: '/classroom' | '/pyqs' | '/gmail' | '/timetable' | '/mess' | '/attendance';
   attachment?: MobileAttachment;
   score: number;
 }
@@ -20,6 +21,7 @@ export interface SearchHit {
 export interface GlobalSearchSources {
   courses: MobileCourse[];
   emails: MobileEmailItem[];
+  pyqPapers?: PyqPaper[];
   schedule?: Schedule;
   now?: number;
 }
@@ -41,6 +43,7 @@ export function runGlobalSearch(
 ): SearchHit[] {
   const q = rawQuery.trim().toLowerCase();
   if (!q) return [];
+  const compactQ = q.replace(/[^a-z0-9]/g, '');
   const hits: SearchHit[] = [];
 
   if (category === 'all' || category === 'docs') {
@@ -65,6 +68,33 @@ export function runGlobalSearch(
             score: score + 4,
           });
         }
+      }
+    }
+  }
+
+  if (category === 'all' || category === 'pyqs') {
+    for (const p of sources.pyqPapers ?? []) {
+      const codeNorm = p.code.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const acro = p.title
+        .replace(/[^a-zA-Z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(w => w && !['and', 'of', 'the', 'for', 'in', 'to'].includes(w.toLowerCase()))
+        .map(w => w[0].toLowerCase())
+        .join('');
+      let score = matchScore(q, `${p.title} ${p.code}`, `${p.department} ${p.examLabel}`);
+      if (!score && compactQ.length >= 2 && (codeNorm.includes(compactQ) || acro.startsWith(compactQ))) {
+        score = 80;
+      }
+      if (score > 0) {
+        hits.push({
+          id: `pyq:${p.uuid}`,
+          category: 'pyqs',
+          title: p.title,
+          subtitle: [p.code || null, p.examLabel].filter(Boolean).join(' · '),
+          badge: 'PYQ',
+          route: '/pyqs',
+          score: score + 3,
+        });
       }
     }
   }

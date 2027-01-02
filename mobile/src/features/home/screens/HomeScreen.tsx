@@ -125,11 +125,11 @@ export function HomeScreen() {
           activeOpacity={0.82}
           onPress={() => setSearchOpen(true)}
           accessibilityRole="button"
-          accessibilityLabel="Search docs, mails, rooms, mess"
+          accessibilityLabel="Search PYQs, docs, mails, rooms, mess"
         >
           <Search size={16} color={UI.muted} />
           <Text style={styles.searchPlaceholder} numberOfLines={1}>
-            Search docs, mails, rooms, mess…
+            Search PYQs, docs, mails, rooms…
           </Text>
         </TouchableOpacity>
         <DayCard today={today} title={next ? nameFor(next.code) : today.title} />

@@ -11,6 +11,7 @@ import {
   Calendar,
   ChevronRight,
   Folder,
+  FolderOpen,
   Mail,
   MessageSquareText,
   MoreHorizontal,
@@ -36,6 +37,7 @@ const EXAM_TABS = new Set<TabName>(['marks', 'past-internals', 'semester-results
 const MENU_ITEMS: { name: TabName; label: string; Icon: typeof Award; isExams?: boolean }[] = [
   { name: 'timetable', label: 'Timetable', Icon: Calendar },
   { name: 'classroom', label: 'Google Classroom', Icon: Folder },
+  { name: 'pyqs', label: 'Question Papers (PYQs)', Icon: FolderOpen },
   { name: 'gmail', label: 'Student Mail', Icon: Mail },
   { name: 'mess', label: 'Mess Menu', Icon: Utensils },
   { name: 'marks', label: 'Exams', Icon: Award, isExams: true },

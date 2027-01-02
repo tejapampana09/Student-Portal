@@ -13,6 +13,7 @@ export const TABS = [
   { name: 'feedback', label: 'Feedback' },
   { name: 'mess', label: 'Mess Menu' },
   { name: 'classroom', label: 'Classroom' },
+  { name: 'pyqs', label: 'Question Papers' },
   { name: 'gmail', label: 'Mail' },
   { name: 'calendar', label: 'Calendar' },
   { name: 'profile', label: 'Profile' },

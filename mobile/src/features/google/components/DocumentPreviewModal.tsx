@@ -42,6 +42,7 @@ import { getPdfState, savePdfPage, togglePdfBookmark } from '../lib/pdfState';
 interface DocumentPreviewModalProps {
   attachment: MobileAttachment | null;
   onClose: () => void;
+  loadPayload?: (attachment: MobileAttachment) => Promise<DrivePreviewPayload>;
 }
 
 function formatBytes(bytes: number): string {
@@ -226,12 +227,16 @@ function buildPdfViewerHtml(
 </body></html>`;
 }
 
-export function DocumentPreviewModal({ attachment, onClose }: DocumentPreviewModalProps) {
+export function DocumentPreviewModal({ attachment, onClose, loadPayload }: DocumentPreviewModalProps) {
   const insets = useSafeAreaInsets();
   const { theme } = usePreferences();
   const profile = useRecord('profile');
   const isDark = theme === 'dark';
   const webViewRef = useRef<{ injectJavaScript: (script: string) => void } | null>(null);
+  const loadPayloadRef = useRef(loadPayload);
+  useEffect(() => {
+    loadPayloadRef.current = loadPayload;
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [payload, setPayload] = useState<DrivePreviewPayload | null>(null);
@@ -249,7 +254,8 @@ export function DocumentPreviewModal({ attachment, onClose }: DocumentPreviewMod
 
   const docKey = attachment?.id || attachment?.url || '';
   const registerNo = profile.value?.registerNo ?? '';
-  const isDriveDoc = attachment ? canNativeDownload(attachment) : false;
+  const hasCustomLoader = !!loadPayload;
+  const isDriveDoc = hasCustomLoader || (attachment ? canNativeDownload(attachment) : false);
   const externalPreviewUrl = useMemo(
     () => (attachment ? getPreviewUrl(attachment) : ''),
     [attachment]
@@ -282,12 +288,17 @@ export function DocumentPreviewModal({ attachment, onClose }: DocumentPreviewMod
       setPayload(null);
       setError(null);
       setLoading(true);
-      void fetchDriveFileForPreview(attachment)
+      const loader = hasCustomLoader && loadPayloadRef.current
+        ? loadPayloadRef.current(attachment)
+        : fetchDriveFileForPreview(attachment);
+      void loader
         .then(res => {
           if (reqIdRef.current === id) setPayload(res);
         })
         .catch(err => {
-          if (reqIdRef.current === id) setError(describeGoogleError(err));
+          if (reqIdRef.current === id) {
+            setError(hasCustomLoader && err instanceof Error ? err.message : describeGoogleError(err));
+          }
         })
         .finally(() => {
           if (reqIdRef.current === id) setLoading(false);
@@ -297,7 +308,7 @@ export function DocumentPreviewModal({ attachment, onClose }: DocumentPreviewMod
       clearTimeout(timer);
       reqIdRef.current += 1;
     };
-  }, [attachment, docKey, isDriveDoc]);
+  }, [attachment, docKey, isDriveDoc, hasCustomLoader]);
 
   const inlineHtml = useMemo(() => {
     if (!payload?.base64) return '';
@@ -341,12 +352,16 @@ export function DocumentPreviewModal({ attachment, onClose }: DocumentPreviewMod
       if (payload?.uri) {
         const res = await saveLocalToDownloadsOrShare(payload.uri, payload.mimeType, payload.fileName);
         if (res.savedDirectly) toast.success(`Saved to ${res.location}`);
+      } else if (hasCustomLoader && loadPayloadRef.current) {
+        const loaded = await loadPayloadRef.current(attachment);
+        const res = await saveLocalToDownloadsOrShare(loaded.uri, loaded.mimeType, loaded.fileName);
+        if (res.savedDirectly) toast.success(`Saved to ${res.location}`);
       } else {
         const res = await downloadAndOpenDriveDocument(attachment);
         toast.success(res.savedDirectly ? `Saved to ${res.location}` : `Opened ${res.fileName}`);
       }
     } catch (err) {
-      toast.error(describeGoogleError(err));
+      toast.error(hasCustomLoader && err instanceof Error ? err.message : describeGoogleError(err));
     } finally {
       setDownloading(false);
     }
@@ -511,8 +526,8 @@ export function DocumentPreviewModal({ attachment, onClose }: DocumentPreviewMod
             loading ? (
               <View style={styles.centerBox}>
                 <ActivityIndicator size="large" color={UI.blue} />
-                <Text style={styles.centerTitle}>Loading securely from Drive…</Text>
-                <Text style={styles.centerSub}>No extra sign-in required</Text>
+                <Text style={styles.centerTitle}>{hasCustomLoader ? 'Loading PDF…' : 'Loading securely from Drive…'}</Text>
+                <Text style={styles.centerSub}>{hasCustomLoader ? 'Saved offline after first open' : 'No extra sign-in required'}</Text>
               </View>
             ) : error ? (
               <View style={styles.centerBox}>
@@ -521,7 +536,7 @@ export function DocumentPreviewModal({ attachment, onClose }: DocumentPreviewMod
                 <Text style={styles.centerSub}>{error}</Text>
                 <TouchableOpacity style={styles.primaryBtn} onPress={openExternal}>
                   <ExternalLink size={15} color="#FFFFFF" />
-                  <Text style={styles.primaryBtnText}>Open in Google Drive</Text>
+                  <Text style={styles.primaryBtnText}>{hasCustomLoader ? 'Open in Browser' : 'Open in Google Drive'}</Text>
                 </TouchableOpacity>
               </View>
             ) : payload && inlineHtml ? (

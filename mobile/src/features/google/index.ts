@@ -16,3 +16,9 @@ export { filterCurrentSemesterCourses } from './lib/classroomFilter';
 export { checkClassroomUpdatesSilently } from './lib/classroomSync';
 export { buildDueReminderSchedule, cancelDueDateReminders, getUpcomingAssignments, syncDueDateReminders } from './lib/dueReminders';
 export { registerBackgroundClassroomTask, unregisterBackgroundClassroomTask } from './lib/backgroundClassroomTask';
+export {
+  saveLocalToDownloadsOrShare,
+  shareLocalDocument,
+  type DrivePreviewPayload,
+} from './lib/drivePreview';
+

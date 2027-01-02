@@ -84,5 +84,27 @@ describe('Global search', () => {
     const messHits = runGlobalSearch('aloo paratha', { courses, emails, schedule, now: Date.parse('2027-01-02T08:00:00+05:30') }, 'mess');
     expect(messHits).toHaveLength(1);
     expect(messHits[0].route).toBe('/mess');
+
+    const pyqHits = runGlobalSearch('daa', {
+      courses,
+      emails,
+      schedule,
+      pyqPapers: [{
+        uuid: 'p1',
+        handle: '123456789/1',
+        title: 'Design and Analysis of Algorithms',
+        code: 'CSE 201',
+        department: 'Department of Computer Science-SEAS',
+        abstract: 'Odd Sem Dec 2025',
+        issuedDate: '2025-12-17',
+        year: '2025',
+        semester: 'Odd',
+        examLabel: 'Odd Sem · Dec 2025',
+        accessionedAt: '2026-12-20T00:00:00Z',
+        uri: 'https://sora.srmap.edu.in/handle/123456789/1',
+      }],
+    }, 'pyqs');
+    expect(pyqHits).toHaveLength(1);
+    expect(pyqHits[0].route).toBe('/pyqs');
   });
 });
